@@ -1,7 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_routes.dart';
 import '../main.dart';
+import '../models/contact_model.dart';
+import '../providers/auth_provider.dart';
+import '../providers/contact_provider.dart';
 
 /// Service to handle Android Home Screen Widget updates and 1-tap quick actions
 class WidgetService {
@@ -79,12 +83,17 @@ class WidgetService {
       if (scheme == 'rakshak') {
         switch (host) {
           case 'sos':
+            final ctx = RakshakConnectApp.navigatorKey.currentContext;
+            final auth = ctx?.read<AppAuthProvider>();
+            final contactProvider = ctx?.read<ContactProvider>();
+            final contacts = contactProvider?.contacts ?? <ContactModel>[];
+
             navState.pushNamed(
               AppRoutes.sosAlert,
               arguments: {
-                'userId': '',
-                'userName': 'User',
-                'contacts': [],
+                'userId': auth?.user?.uid ?? '',
+                'userName': auth?.user?.name ?? 'User',
+                'contacts': contacts,
               },
             );
             break;

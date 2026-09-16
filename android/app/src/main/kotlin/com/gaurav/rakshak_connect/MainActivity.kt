@@ -1,6 +1,7 @@
 package com.gaurav.rakshak_connect
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.Ringtone
@@ -87,6 +88,11 @@ class MainActivity : FlutterActivity() {
             mapplsInitError = realCause.message ?: realCause.javaClass.simpleName
             android.util.Log.w("MainActivity", "Mappls init skipped/failed: $mapplsInitError")
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
     }
 
     private fun getAppSha256(): String {

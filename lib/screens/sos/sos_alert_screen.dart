@@ -43,20 +43,29 @@ class _SosAlertScreenState extends State<SosAlertScreen>
 
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    _userId = args?['userId'] ?? '';
-    _userName = args?['userName'] ?? 'User';
-    _contacts = (args?['contacts'] as List<ContactModel>?) ?? [];
+    _userId = (args?['userId'] as String?) ?? '';
+    _userName = (args?['userName'] as String?) ?? 'User';
+
+    // Type-safe contacts extraction to prevent List<dynamic> casting exceptions
+    final rawContacts = args?['contacts'];
+    if (rawContacts is List<ContactModel>) {
+      _contacts = List<ContactModel>.from(rawContacts);
+    } else if (rawContacts is List) {
+      _contacts = rawContacts.whereType<ContactModel>().toList();
+    } else {
+      _contacts = [];
+    }
 
     // Fallback if launched from Home Screen widget or deep link
     if (_userId.isEmpty) {
       final auth = context.read<AppAuthProvider>();
       _userId = auth.user?.uid ?? '';
-      if (_userName == 'User') {
+      if (_userName == 'User' || _userName.isEmpty) {
         _userName = auth.user?.name ?? 'User';
       }
     }
     if (_contacts.isEmpty) {
-      _contacts = context.read<ContactProvider>().contacts;
+      _contacts = List<ContactModel>.from(context.read<ContactProvider>().contacts);
     }
 
     _triggered = true;
@@ -71,6 +80,25 @@ class _SosAlertScreenState extends State<SosAlertScreen>
   }
 
   Future<void> _triggerSOS() async {
+    // If contacts list is still empty, load immediately from local offline cache
+    if (_contacts.isEmpty) {
+      final contactProvider = context.read<ContactProvider>();
+      await contactProvider.loadCachedContacts();
+      _contacts = List<ContactModel>.from(contactProvider.contacts);
+      if (mounted) setState(() {});
+    }
+
+    if (!mounted) return;
+
+    if (_userId.isEmpty) {
+      final auth = context.read<AppAuthProvider>();
+      _userId = auth.user?.uid ?? '';
+      if (_userName == 'User' || _userName.isEmpty) {
+        _userName = auth.user?.name ?? 'User';
+      }
+    }
+
+    if (!mounted) return;
     final alertProvider = context.read<AlertProvider>();
     await alertProvider.triggerSOS(
       userId: _userId,
@@ -151,10 +179,13 @@ class _SosAlertScreenState extends State<SosAlertScreen>
                   : state == SosState.success
                       ? AppStrings.sosSuccess
                       : state == SosState.failed
-                          ? AppStrings.sosFailed
+                          ? (alertProvider.error?.isNotEmpty == true
+                              ? alertProvider.error!
+                              : AppStrings.sosFailed)
                           : AppStrings.sendEmergencyAlert,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 18,
+                fontSize: 16,
                 fontWeight: FontWeight.w600,
                 color: state == SosState.success
                     ? AppColors.success

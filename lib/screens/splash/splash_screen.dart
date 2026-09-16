@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_routes.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/contact_provider.dart';
 import '../../services/fake_call_notification_service.dart';
 import '../../services/widget_service.dart';
 
@@ -38,6 +39,23 @@ class _SplashScreenState extends State<SplashScreen> {
     // 2. Check for cold-start home screen widget taps
     final widgetUri = WidgetService().consumePendingWidgetUri();
     if (widgetUri != null) {
+      final host = widgetUri.host.toLowerCase();
+      if (host == 'sos') {
+        // Fast-path for emergency SOS: ensure auth and cached contacts are loaded
+        final auth = context.read<AppAuthProvider>();
+        if (auth.state == AuthState.initial) {
+          await Future.doWhile(() async {
+            await Future.delayed(const Duration(milliseconds: 50));
+            return mounted &&
+                context.read<AppAuthProvider>().state == AuthState.initial;
+          });
+        }
+        if (!mounted) return;
+        final contactProvider = context.read<ContactProvider>();
+        if (contactProvider.contacts.isEmpty) {
+          await contactProvider.loadCachedContacts();
+        }
+      }
       _launchFromWidgetUri(widgetUri);
       return;
     }
@@ -116,9 +134,15 @@ class _SplashScreenState extends State<SplashScreen> {
     } else if (host == 'siren') {
       Navigator.of(context).pushReplacementNamed(AppRoutes.siren);
     } else if (host == 'sos') {
+      final auth = context.read<AppAuthProvider>();
+      final contactProvider = context.read<ContactProvider>();
       Navigator.of(context).pushReplacementNamed(
         AppRoutes.sosAlert,
-        arguments: {'userId': '', 'userName': 'User', 'contacts': []},
+        arguments: {
+          'userId': auth.user?.uid ?? '',
+          'userName': auth.user?.name ?? 'User',
+          'contacts': contactProvider.contacts,
+        },
       );
     } else {
       Navigator.of(context).pushReplacementNamed(AppRoutes.home);

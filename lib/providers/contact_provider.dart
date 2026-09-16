@@ -10,6 +10,10 @@ import '../services/widget_service.dart';
 class ContactProvider extends ChangeNotifier {
   final FirestoreService _firestoreService = FirestoreService();
 
+  ContactProvider() {
+    _loadFromCache();
+  }
+
   List<ContactModel> _contacts = [];
   List<ContactModel> _filteredContacts = [];
   // Bug #2 fix: changed from 'final' to mutable
@@ -154,6 +158,11 @@ class ContactProvider extends ChangeNotifier {
       }).toList();
       await prefs.setStringList(_cacheKey, json);
     } catch (_) {}
+  }
+
+  /// Public method to force loading contacts from the offline cache
+  Future<void> loadCachedContacts() async {
+    await _loadFromCache();
   }
 
   Future<void> _loadFromCache() async {
