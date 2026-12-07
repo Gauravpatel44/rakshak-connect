@@ -19,13 +19,13 @@ class EmergencyTipsScreen extends StatelessWidget {
             title: AppStrings.firstAid,
             color: AppColors.success,
             tips: const [
-              '🩹 Call 108 immediately for any medical emergency.',
-              '🫁 For unconscious person — check breathing, place in recovery position.',
-              '🩸 Apply firm pressure on wounds to stop bleeding.',
-              '🔥 For burns — cool with running water for 10 minutes.',
-              '💊 Do NOT give food or water to unconscious person.',
-              '🧠 For head injuries — keep still, avoid movement.',
-              '🫀 Learn CPR — 30 chest compressions + 2 rescue breaths.',
+              _TipItem(Icons.phone_in_talk_rounded, 'Call 108 immediately for any medical emergency.'),
+              _TipItem(Icons.air_rounded, 'For unconscious person — check breathing, place in recovery position.'),
+              _TipItem(Icons.healing_rounded, 'Apply firm pressure on wounds to stop bleeding.'),
+              _TipItem(Icons.water_drop_rounded, 'For burns — cool with running water for 10 minutes.'),
+              _TipItem(Icons.medication_rounded, 'Do NOT give food or water to unconscious person.'),
+              _TipItem(Icons.psychology_rounded, 'For head injuries — keep still, avoid movement.'),
+              _TipItem(Icons.favorite_rounded, 'Learn CPR — 30 chest compressions + 2 rescue breaths.'),
             ],
           ).animate().fadeIn(delay: 100.ms).slideY(begin: 0.1),
 
@@ -36,13 +36,13 @@ class EmergencyTipsScreen extends StatelessWidget {
             title: AppStrings.fireSafety,
             color: AppColors.primary,
             tips: const [
-              '🚪 Never use lifts during a fire — always use stairs.',
-              '🚧 Stay low to avoid smoke — crawl if necessary.',
-              '🔥 Never open a hot door — feel it first with the back of your hand.',
-              '📞 Call 101 immediately on discovering fire.',
-              '🧯 Use fire extinguisher: PASS — Pull, Aim, Squeeze, Sweep.',
-              '🧱 Close doors behind you to slow fire spread.',
-              '🏃 Escape first, then call for help — never go back for belongings.',
+              _TipItem(Icons.stairs_rounded, 'Never use lifts during a fire — always use stairs.'),
+              _TipItem(Icons.accessible_forward_rounded, 'Stay low to avoid smoke — crawl if necessary.'),
+              _TipItem(Icons.meeting_room_rounded, 'Never open a hot door — feel it first with the back of your hand.'),
+              _TipItem(Icons.phone_in_talk_rounded, 'Call 101 immediately on discovering fire.'),
+              _TipItem(Icons.fire_extinguisher_rounded, 'Use fire extinguisher: PASS — Pull, Aim, Squeeze, Sweep.'),
+              _TipItem(Icons.door_back_door_rounded, 'Close doors behind you to slow fire spread.'),
+              _TipItem(Icons.directions_run_rounded, 'Escape first, then call for help — never go back for belongings.'),
             ],
           ).animate().fadeIn(delay: 200.ms).slideY(begin: 0.1),
 
@@ -53,13 +53,13 @@ class EmergencyTipsScreen extends StatelessWidget {
             title: AppStrings.disasterGuidance,
             color: const Color(0xFF9C27B0),
             tips: const [
-              '🌊 Earthquake: DROP, COVER, HOLD ON. Stay away from windows.',
-              '🌪️ Flood: Move to higher ground immediately. Avoid floodwater.',
-              '⛈️ Cyclone: Stay indoors, away from windows. Follow evacuation orders.',
-              '🏔️ Landslide: Move away from the path. Call 1078.',
-              '💧 Keep emergency kit: water, food, torch, first aid for 3 days.',
-              '📱 Save emergency numbers: Police 112, Ambulance 108, NDRF 1078.',
-              '🏠 Know your nearest evacuation shelter location.',
+              _TipItem(Icons.vibration_rounded, 'Earthquake: DROP, COVER, HOLD ON. Stay away from windows.'),
+              _TipItem(Icons.flood_rounded, 'Flood: Move to higher ground immediately. Avoid floodwater.'),
+              _TipItem(Icons.storm_rounded, 'Cyclone: Stay indoors, away from windows. Follow evacuation orders.'),
+              _TipItem(Icons.terrain_rounded, 'Landslide: Move away from the path. Call 1078.'),
+              _TipItem(Icons.medical_information_rounded, 'Keep emergency kit: water, food, torch, first aid for 3 days.'),
+              _TipItem(Icons.contact_phone_rounded, 'Save emergency numbers: Police 112, Ambulance 108, NDRF 1078.'),
+              _TipItem(Icons.home_work_rounded, 'Know your nearest evacuation shelter location.'),
             ],
           ).animate().fadeIn(delay: 300.ms).slideY(begin: 0.1),
 
@@ -73,66 +73,98 @@ class EmergencyTipsScreen extends StatelessWidget {
                 colors: [AppColors.primary, AppColors.primaryDark],
               ),
               borderRadius: BorderRadius.circular(18),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.primary.withAlpha(70),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.phone_rounded, color: Colors.white, size: 20),
-                    SizedBox(width: 8),
+                    Icon(Icons.phone_in_talk_rounded,
+                        color: Colors.white, size: 24),
+                    SizedBox(width: 10),
                     Text(
                       'Emergency Numbers',
                       style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                        fontSize: 17,
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 16),
-                ...[
+                ...const [
                   ['Police', '112'],
                   ['Ambulance', '108'],
                   ['Fire Brigade', '101'],
                   ['Women Helpline', '1091'],
+                  ['NDRF Disaster Helpline', '1078'],
                   ['Child Helpline', '1098'],
-                  ['Disaster Mgmt', '1078'],
                 ].map(
-                  (e) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
+                  (item) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(e[0],
+                        Text(
+                          item[0],
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withAlpha(40),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            item[1],
                             style: const TextStyle(
-                                color: Colors.white70, fontSize: 14)),
-                        Text(e[1],
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16)),
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ),
               ],
             ),
-          ).animate().fadeIn(delay: 400.ms),
-
-          const SizedBox(height: 24),
+          ).animate().fadeIn(delay: 400.ms).slideY(begin: 0.1),
         ],
       ),
     );
   }
 }
 
+class _TipItem {
+  final IconData icon;
+  final String text;
+
+  const _TipItem(this.icon, this.text);
+}
+
 class _TipCategory extends StatefulWidget {
   final IconData icon;
   final String title;
   final Color color;
-  final List<String> tips;
+  final List<_TipItem> tips;
 
   const _TipCategory({
     required this.icon,
@@ -214,13 +246,26 @@ class _TipCategoryState extends State<_TipCategory> {
                     .map(
                       (tip) => Padding(
                         padding: const EdgeInsets.symmetric(vertical: 5),
-                        child: Text(
-                          tip,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Theme.of(context).colorScheme.onSurface,
-                            height: 1.5,
-                          ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              tip.icon,
+                              size: 16,
+                              color: widget.color,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                tip.text,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     )

@@ -21,11 +21,19 @@ class SosWidgetProvider : HomeWidgetProvider() {
                 val statusText = widgetData.getString("widget_status_text", "● Ready")
                 setTextViewText(R.id.widget_status_text, statusText)
 
-                // 1. SOS Button click -> Launches App directly with deep link uri "rakshak://sos"
-                val sosPendingIntent = HomeWidgetLaunchIntent.getActivity(
+                // 1. SOS Button click -> Triggers native SosWidgetReceiver for instant background SMS + UI launch
+                val sosIntent = android.content.Intent(context, SosWidgetReceiver::class.java).apply {
+                    action = SosWidgetReceiver.ACTION_WIDGET_SOS
+                }
+                val sosPendingIntent = android.app.PendingIntent.getBroadcast(
                     context,
-                    MainActivity::class.java,
-                    Uri.parse("rakshak://sos")
+                    101,
+                    sosIntent,
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                    } else {
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                    }
                 )
                 setOnClickPendingIntent(R.id.btn_widget_sos, sosPendingIntent)
 

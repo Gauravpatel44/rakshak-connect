@@ -67,6 +67,19 @@ class ContactModel {
     return '?';
   }
 
+  /// Whether this contact is designated as the Primary Responder.
+  /// (Synchronized with [isFavorite]).
+  bool get isPrimaryResponder => isFavorite;
+
+  /// High-level badge label explaining dispatch priority
+  String get priorityBadgeLabel =>
+      isFavorite ? 'PRIMARY RESPONDER' : 'SECONDARY RESPONDER';
+
+  /// Channel delivery description
+  String get channelsDescription => isFavorite
+      ? 'Direct Call + WhatsApp + SMS'
+      : 'SMS Alert';
+
   @override
   String toString() => 'ContactModel(id: $contactId, name: $name, phone: $phone)';
 }

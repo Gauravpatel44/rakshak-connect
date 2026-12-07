@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_strings.dart';
+import '../../services/direct_call_service.dart';
 
 /// Emergency call screen — simulates a police emergency call UI
 class EmergencyCallScreen extends StatefulWidget {
@@ -39,10 +39,7 @@ class _EmergencyCallScreenState extends State<EmergencyCallScreen>
   }
 
   Future<void> _dialPolice() async {
-    final uri = Uri.parse('tel:${AppStrings.policeNumber}');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    }
+    await DirectCallService.makeCall(AppStrings.policeNumber);
   }
 
   @override

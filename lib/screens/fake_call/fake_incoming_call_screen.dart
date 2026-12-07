@@ -14,7 +14,7 @@ class FakeIncomingCallScreen extends StatefulWidget {
 
   const FakeIncomingCallScreen({
     super.key,
-    this.callerName = 'Mom ❤️',
+    this.callerName = 'Mom',
     this.callerNumber = '+91 98765 43210',
     this.initialAnswered = false,
   });

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_routes.dart';
 import '../../models/medical_profile_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/medical_profile_provider.dart';
 import '../../services/sms_service.dart';
+import '../../services/direct_call_service.dart';
 
 /// In Case of Emergency (ICE) Digital Medical ID Card Screen
 class MedicalIdScreen extends StatefulWidget {
@@ -30,20 +30,22 @@ class _MedicalIdScreenState extends State<MedicalIdScreen> {
 
   Future<void> _callDoctor(String phone) async {
     if (phone.isEmpty) return;
-    final uri = Uri.parse('tel:$phone');
-    if (await canLaunchUrl(uri)) await launchUrl(uri);
+    await DirectCallService.makeCall(phone);
   }
 
   void _shareMedicalInfo(MedicalProfileModel profile, String userName) {
+    final insurance = profile.insuranceProvider.isNotEmpty
+        ? '• Insurance: ${profile.insuranceProvider}${profile.insurancePolicyNumber.isNotEmpty ? " (${profile.insurancePolicyNumber})" : ""}\n'
+        : '';
     final text = '''
 *EMERGENCY MEDICAL ID — $userName*
-🩸 Blood Group: ${profile.bloodGroup}
-🫀 Organ Donor: ${profile.isOrganDonor ? 'YES' : 'NO'}
-⚠️ Allergies: ${profile.allergies.isEmpty ? 'None known' : profile.allergies}
-💊 Medications: ${profile.medications.isEmpty ? 'None' : profile.medications}
-🏥 Medical Conditions: ${profile.medicalConditions.isEmpty ? 'None' : profile.medicalConditions}
-👨‍⚕️ Doctor: ${profile.emergencyDoctorName} (${profile.emergencyDoctorPhone})
-📝 Emergency Instructions: ${profile.emergencyNotes}
+• Blood Group: ${profile.bloodGroup}
+• Organ Donor: ${profile.isOrganDonor ? 'YES' : 'NO'}
+$insurance• Allergies: ${profile.allergies.isEmpty ? 'None known' : profile.allergies}
+• Medications: ${profile.medications.isEmpty ? 'None' : profile.medications}
+• Medical Conditions: ${profile.medicalConditions.isEmpty ? 'None' : profile.medicalConditions}
+• Doctor: ${profile.emergencyDoctorName} (${profile.emergencyDoctorPhone})
+• Emergency Instructions: ${profile.emergencyNotes}
 _Sent via Rakshak Connect_
 ''';
     SmsService().sendGenericSms(text);
@@ -72,6 +74,12 @@ _Sent via Rakshak Connect_
             icon: const Icon(Icons.share_rounded),
             tooltip: 'Share Medical ID',
             onPressed: () => _shareMedicalInfo(profile, user?.name ?? 'User'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.visibility_rounded),
+            tooltip: 'Preview First Responder View',
+            onPressed: () => Navigator.of(context)
+                .pushNamed(AppRoutes.emergencyMedicalId),
           ),
           IconButton(
             icon: const Icon(Icons.edit_rounded),
@@ -265,12 +273,16 @@ _Sent via Rakshak Connect_
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                  Text(
-                                    profile.bloodGroup,
-                                    style: const TextStyle(
-                                      color: Color(0xFFD32F2F),
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.w900,
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      profile.bloodGroup,
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        color: const Color(0xFFD32F2F),
+                                        fontSize: (profile.bloodGroup.length > 3) ? 14 : 24,
+                                        fontWeight: FontWeight.w900,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -282,7 +294,56 @@ _Sent via Rakshak Connect_
                     ),
                   ),
 
-                  const SizedBox(height: 20),
+                  // ── Lock Screen Access Status Pill ────────────
+                  Container(
+                    margin: const EdgeInsets.only(top: 14),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: profile.isLockScreenVisible
+                          ? AppColors.success.withAlpha(20)
+                          : Theme.of(context).cardColor,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: profile.isLockScreenVisible
+                            ? AppColors.success.withAlpha(60)
+                            : Theme.of(context)
+                                .colorScheme
+                                .outline
+                                .withAlpha(40),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          profile.isLockScreenVisible
+                              ? Icons.lock_open_rounded
+                              : Icons.lock_rounded,
+                          size: 18,
+                          color: profile.isLockScreenVisible
+                              ? AppColors.success
+                              : AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            profile.isLockScreenVisible
+                                ? 'Lock-Screen Access: Visible to first responders without PIN'
+                                : 'Protected: Device authentication required to view Medical ID',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: profile.isLockScreenVisible
+                                  ? AppColors.success
+                                  : AppColors.textSecondary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
 
                   // ── Details Sections ──────────────────────────
                   _MedicalSectionCard(
@@ -400,15 +461,28 @@ _Sent via Rakshak Connect_
                       ),
                     ),
 
-                  const SizedBox(height: 14),
-
-                  if (profile.emergencyNotes.isNotEmpty)
+                  if (profile.emergencyNotes.isNotEmpty) ...[
+                    const SizedBox(height: 14),
                     _MedicalSectionCard(
                       icon: Icons.notes_rounded,
                       iconColor: Colors.teal.shade600,
                       title: 'Special Emergency Instructions',
                       content: profile.emergencyNotes,
                     ),
+                  ],
+
+                  if (profile.insuranceProvider.isNotEmpty ||
+                      profile.insurancePolicyNumber.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    _MedicalSectionCard(
+                      icon: Icons.health_and_safety_rounded,
+                      iconColor: Colors.teal.shade700,
+                      title: 'Health Insurance',
+                      content: profile.insurancePolicyNumber.isNotEmpty
+                          ? '${profile.insuranceProvider}\nPolicy: ${profile.insurancePolicyNumber}'
+                          : profile.insuranceProvider,
+                    ),
+                  ],
 
                   const SizedBox(height: 28),
 

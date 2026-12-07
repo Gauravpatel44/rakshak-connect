@@ -23,5 +23,7 @@ class AppRoutes {
   static const String fakeCallIncoming = '/fake-call-incoming';
   static const String medicalId = '/medical-id';
   static const String editMedicalId = '/medical-id/edit';
+  static const String emergencyMedicalId = '/medical-id/emergency';
   static const String language = '/language';
+  static const String privacySettings = '/settings/privacy';
 }

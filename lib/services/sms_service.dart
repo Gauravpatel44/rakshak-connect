@@ -1,36 +1,150 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/contact_model.dart';
+import '../models/sos_dispatch_result.dart';
+import '../utils/phone_number_validator.dart';
+import 'direct_call_service.dart';
 
-/// Handles SMS and WhatsApp messaging for emergency alerts
+/// Handles SMS, phone calls, device diagnostics, and WhatsApp messaging for emergency alerts
 class SmsService {
+  static const MethodChannel _telephonyChannel =
+      MethodChannel('com.gaurav.rakshak_connect/emergency_telephony');
+
+  /// Fetches real-time hardware diagnostics (battery level, charging, internet & network type)
+  Future<Map<String, dynamic>> getDeviceDiagnostics() async {
+    try {
+      final res = await _telephonyChannel
+          .invokeMapMethod<String, dynamic>('getDeviceDiagnostics');
+      if (res != null) return res;
+    } catch (e) {
+      debugPrint('⚠️ SmsService: getDeviceDiagnostics failed ($e)');
+    }
+
+    return {
+      'batteryLevel': -1,
+      'isCharging': false,
+      'networkType': 'unknown',
+      'isOnline': false,
+    };
+  }
+
+  /// Dispatches emergency SMS to contacts via multi-recipient SMS composer draft (`sms:` URI).
+  /// This approach requires ZERO sensitive Android permissions and is 100% compliant with
+  /// Google Play Protect and Google Play Store policies.
+  Future<List<SmsRecipientStatus>> dispatchEmergencySmsMultiChannel({
+    required List<ContactModel> contacts,
+    required LocationFix locationFix,
+    required String userName,
+    int? batteryLevel,
+    bool isOnline = false,
+  }) async {
+    if (contacts.isEmpty) return [];
+
+    final message = buildEmergencyMessage(
+      userName: userName,
+      locationFix: locationFix,
+      batteryLevel: batteryLevel,
+      isOnline: isOnline,
+    );
+
+    // Launch native SMS composer with all recipients pre-filled and message ready
+    final draftOpened = await sendBulkEmergencySms(
+      contacts: contacts,
+      latitude: locationFix.latitude ?? 0.0,
+      longitude: locationFix.longitude ?? 0.0,
+      userName: userName,
+      customMessage: message,
+    );
+
+    return contacts.map((contact) {
+      return SmsRecipientStatus(
+        recipientName: contact.name,
+        phone: contact.phone,
+        state: draftOpened
+            ? SmsDeliveryState.draftOpened
+            : SmsDeliveryState.failed,
+        details: draftOpened ? 'Composer opened' : 'Launch failed',
+      );
+    }).toList();
+  }
+
+  /// Builds a comprehensive, clear emergency text message
+  String buildEmergencyMessage({
+    required String userName,
+    required LocationFix locationFix,
+    int? batteryLevel,
+    bool isOnline = false,
+  }) {
+    final locationText = locationFix.hasCoordinates
+        ? 'Location: ${locationFix.mapsUrl}\n(${locationFix.displayDescription})'
+        : 'Location: GPS unavailable indoors';
+
+    final batteryText = (batteryLevel != null && batteryLevel >= 0)
+        ? 'Battery: $batteryLevel%'
+        : '';
+
+    final networkText = isOnline
+        ? 'Network: Online'
+        : 'Mode: Zero-Internet SOS (SMS Link)';
+
+    final parts = [
+      'EMERGENCY ALERT!',
+      '$userName needs immediate help!',
+      locationText,
+      if (batteryText.isNotEmpty) batteryText,
+      networkText,
+      'Please respond or call immediately!',
+      '-- Rakshak Connect',
+    ];
+
+    return parts.join('\n\n');
+  }
+
+  /// Initiates emergency call using direct ACTION_CALL if permitted, or ACTION_DIAL fallback
+  Future<CallStatus> dispatchEmergencyCall({
+    required String phoneNumber,
+    String targetName = 'Emergency Services',
+  }) async {
+    if (phoneNumber.trim().isEmpty) {
+      return CallStatus(
+        targetName: targetName,
+        phone: phoneNumber,
+        state: CallDeliveryState.skipped,
+        details: 'No phone number provided',
+      );
+    }
+
+    final clean = PhoneNumberValidator.sanitize(phoneNumber);
+    final success = await DirectCallService.makeCall(clean);
+    return CallStatus(
+      targetName: targetName,
+      phone: clean,
+      state: success ? CallDeliveryState.directDialed : CallDeliveryState.dialerOpened,
+      details: success ? 'Direct call initiated' : 'Fallback to dialer',
+    );
+  }
+
   /// Send emergency SMS to MULTIPLE contacts in a single native SMS draft.
-  ///
-  /// Uses a comma-separated `sms:` URI (RFC 5724) so the user sees ONE SMS
-  /// composer pre-filled with all recipients and the emergency message.
-  /// This avoids the race condition of calling [launchUrl] in a loop — each
-  /// call would overwrite the previous draft and only the last recipient would
-  /// end up in the SMS app.
   Future<bool> sendBulkEmergencySms({
     required List<ContactModel> contacts,
     required double latitude,
     required double longitude,
     required String userName,
+    String? customMessage,
   }) async {
     if (contacts.isEmpty) return false;
 
-    final locationLink = 'https://maps.google.com/?q=$latitude,$longitude';
-    final message =
-        '🆘 EMERGENCY ALERT!\n\n'
+    final message = customMessage ??
+        'EMERGENCY ALERT!\n\n'
         '$userName needs immediate help!\n\n'
-        '📍 Location: $locationLink\n\n'
+        'Location: https://maps.google.com/?q=$latitude,$longitude\n\n'
         'Please respond immediately!\n\n'
         '-- Rakshak Connect';
 
     final encodedMessage = Uri.encodeComponent(message);
 
-    // Comma-separate all phone numbers for a multi-recipient SMS draft.
-    // Supported by Google Messages, Samsung Messages, and most modern apps.
+    // Comma-separate all phone numbers for multi-recipient SMS draft
     final phonesComma = contacts.map((c) => c.phone).join(',');
     final smsUriComma = Uri.parse('sms:$phonesComma?body=$encodedMessage');
 
@@ -42,13 +156,13 @@ class SmsService {
 
       // Fallback for legacy OEM SMS apps that expect semicolon separation
       final phonesSemicolon = contacts.map((c) => c.phone).join(';');
-      final smsUriSemicolon = Uri.parse('sms:$phonesSemicolon?body=$encodedMessage');
+      final smsUriSemicolon =
+          Uri.parse('sms:$phonesSemicolon?body=$encodedMessage');
       if (await canLaunchUrl(smsUriSemicolon)) {
         await launchUrl(smsUriSemicolon);
         return true;
       }
 
-      // Final fallback: launch generic draft
       return await sendGenericSms(message);
     } catch (_) {
       return false;
@@ -56,7 +170,6 @@ class SmsService {
   }
 
   /// Send emergency SMS to a SINGLE contact.
-  /// Prefer [sendBulkEmergencySms] for the SOS flow to avoid race conditions.
   Future<bool> sendEmergencySms({
     required ContactModel contact,
     required double latitude,
@@ -71,70 +184,100 @@ class SmsService {
     );
   }
 
+  /// Builds a formatted emergency message for WhatsApp with rich markdown styling
+  String buildWhatsAppEmergencyMessage({
+    required String userName,
+    required LocationFix locationFix,
+    int? batteryLevel,
+    bool isOnline = true,
+  }) {
+    final locationText = locationFix.hasCoordinates
+        ? '*Location:* ${locationFix.mapsUrl}\n(${locationFix.displayDescription})'
+        : '*Location:* GPS unavailable indoors';
+
+    final batteryText = (batteryLevel != null && batteryLevel >= 0)
+        ? '*Battery:* $batteryLevel%'
+        : '';
+
+    final networkText = isOnline
+        ? '*Network:* Online'
+        : '*Mode:* Zero-Internet SOS (SMS Link)';
+
+    final parts = [
+      '*EMERGENCY ALERT!*',
+      '*$userName* needs immediate help!',
+      locationText,
+      if (batteryText.isNotEmpty) batteryText,
+      networkText,
+      'Please respond or call immediately!',
+      '_Sent via Rakshak Connect_',
+    ];
+
+    return parts.join('\n\n');
+  }
+
   /// Send emergency WhatsApp message to a contact
+  Future<WhatsAppStatus> sendWhatsAppAlertStructured({
+    required ContactModel contact,
+    required LocationFix locationFix,
+    required String userName,
+    int? batteryLevel,
+    bool isOnline = true,
+  }) async {
+    final message = buildWhatsAppEmergencyMessage(
+      userName: userName,
+      locationFix: locationFix,
+      batteryLevel: batteryLevel,
+      isOnline: isOnline,
+    );
+
+    final encodedMessage = Uri.encodeComponent(message);
+    final phone = PhoneNumberValidator.normalizeForWhatsApp(contact.phone);
+    final waUri = Uri.parse('https://wa.me/$phone?text=$encodedMessage');
+
+    try {
+      if (await canLaunchUrl(waUri)) {
+        await launchUrl(waUri, mode: LaunchMode.externalApplication);
+        return WhatsAppStatus(
+          state: WhatsAppDeliveryState.launched,
+          recipientName: contact.name,
+          phone: contact.phone,
+        );
+      }
+      return WhatsAppStatus(
+        state: WhatsAppDeliveryState.failed,
+        recipientName: contact.name,
+        phone: contact.phone,
+        errorMessage: 'WhatsApp not installed or cannot handle URL',
+      );
+    } catch (e) {
+      return WhatsAppStatus(
+        state: WhatsAppDeliveryState.failed,
+        recipientName: contact.name,
+        phone: contact.phone,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
+  /// Legacy WhatsApp alert returning bool
   Future<bool> sendWhatsAppAlert({
     required ContactModel contact,
     required double latitude,
     required double longitude,
     required String userName,
   }) async {
-    final locationLink = 'https://maps.google.com/?q=$latitude,$longitude';
-    final message =
-        '🆘 *EMERGENCY ALERT!*\n\n'
-        '*$userName* needs immediate help!\n\n'
-        '📍 *Location:* $locationLink\n\n'
-        'Please respond immediately!\n\n'
-        '_Sent via Rakshak Connect_';
-
-    final encodedMessage = Uri.encodeComponent(message);
-
-    // Bug #6 fix: normalize the phone number before prepending country code.
-    // Strip leading '+', spaces, '-', and any existing '91' prefix so we
-    // never end up with '91919876543210'.
-    final phone = _normalizeToE164India(contact.phone);
-
-    final waUri = Uri.parse('https://wa.me/$phone?text=$encodedMessage');
-
-    try {
-      if (await canLaunchUrl(waUri)) {
-        await launchUrl(waUri, mode: LaunchMode.externalApplication);
-        return true;
-      }
-      return false;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// Normalizes an Indian phone number to E.164 format without '+'  .
-  /// Examples:
-  ///   '9876543210'    → '919876543210'
-  ///   '+919876543210' → '919876543210'
-  ///   '919876543210'  → '919876543210'
-  ///   '09876543210'   → '919876543210'
-  static String _normalizeToE164India(String raw) {
-    // Remove all non-digit characters (spaces, dashes, parentheses, +)
-    String digits = raw.replaceAll(RegExp(r'[^\d]'), '');
-
-    // Strip leading 0
-    if (digits.startsWith('0')) {
-      digits = digits.substring(1);
-    }
-
-    // Strip existing country code '91' if the number is already 12 digits
-    if (digits.length == 12 && digits.startsWith('91')) {
-      digits = digits.substring(2);
-    }
-
-    // BUG-03 fix: validate we have exactly 10 digits before prepending country code.
-    // A non-10-digit number at this point is unrecognizable; return it as-is with
-    // country code and let the platform handle it (better than silently wrong number).
-    if (digits.length != 10) {
-      debugPrint('⚠️ SmsService: unexpected digit count (${digits.length}) for "$raw"');
-    }
-
-    // Prepend India country code
-    return '91$digits';
+    final locationFix = LocationFix(
+      latitude: latitude,
+      longitude: longitude,
+      type: LocationFixType.liveGps,
+    );
+    final result = await sendWhatsAppAlertStructured(
+      contact: contact,
+      locationFix: locationFix,
+      userName: userName,
+    );
+    return result.state == WhatsAppDeliveryState.launched;
   }
 
   /// Share location via platform share sheet
@@ -167,17 +310,7 @@ class SmsService {
     }
   }
 
-  /// Make a phone call
-  Future<bool> makeCall(String phoneNumber) async {
-    final telUri = Uri.parse('tel:$phoneNumber');
-    try {
-      if (await canLaunchUrl(telUri)) {
-        await launchUrl(telUri);
-        return true;
-      }
-      return false;
-    } catch (_) {
-      return false;
-    }
-  }
+  /// Make a phone call (delegates to DirectCallService for native direct dial)
+  Future<bool> makeCall(String phoneNumber) =>
+      DirectCallService.makeCall(phoneNumber);
 }

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/performance_provider.dart';
 
 /// Reusable home screen quick-action card.
 /// Uses Material + Ink for hardware-accelerated ripple; no custom shadows.
@@ -20,11 +22,15 @@ class EmergencyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final elevation = context.select<PerformanceProvider?, double>(
+      (p) => p?.cardElevation ?? 3.0,
+    );
+
     // PhysicalModel uses hardware-accelerated elevation — cheaper than boxShadow
     return PhysicalModel(
       color: Theme.of(context).cardColor,
       borderRadius: BorderRadius.circular(18),
-      elevation: 3,
+      elevation: elevation,
       shadowColor: color.withAlpha(60),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),

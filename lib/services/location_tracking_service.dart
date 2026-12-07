@@ -4,21 +4,39 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/breadcrumb_model.dart';
+import 'breadcrumb_storage_service.dart';
+
+/// Tracking accuracy and interval profiles
+enum TrackingProfile {
+  /// Everyday live map monitoring: battery-friendly (15m filter, 8s interval)
+  normal,
+
+  /// Active emergency SOS: maximum precision with native Android foreground service & wakelock
+  activeSos,
+}
 
 /// Service to handle continuous background-aware GPS breadcrumb tracking and cloud sync
 class LocationTrackingService {
-  static const String _breadcrumbsKey = 'persisted_breadcrumbs';
-  static const String _totalDistanceKey = 'persisted_total_distance';
+  static const String _legacyBreadcrumbsKey = 'persisted_breadcrumbs';
+  static const String _legacyTotalDistanceKey = 'persisted_total_distance';
   static const int _maxBreadcrumbsLimit = 1000;
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore? _firestoreInstance;
+  FirebaseFirestore get _firestore =>
+      _firestoreInstance ?? FirebaseFirestore.instance;
+  final BreadcrumbStorageService _storageService = BreadcrumbStorageService();
   StreamSubscription<Position>? _positionSub;
+
+  LocationTrackingService({FirebaseFirestore? firestore})
+      : _firestoreInstance = firestore;
 
   final List<BreadcrumbModel> _breadcrumbs = [];
   double _totalDistanceMeters = 0.0;
   bool _isTracking = false;
+  TrackingProfile _currentProfile = TrackingProfile.normal;
 
   bool get isTracking => _isTracking;
+  TrackingProfile get currentProfile => _currentProfile;
   List<BreadcrumbModel> get breadcrumbs => List.unmodifiable(_breadcrumbs);
   double get totalDistanceMeters => _totalDistanceMeters;
 
@@ -34,49 +52,68 @@ class LocationTrackingService {
   Future<void> addInitialBreadcrumb(BreadcrumbModel point) async {
     if (_breadcrumbs.isEmpty) {
       _breadcrumbs.add(point);
-      await saveTrailLocally();
+      await _storageService.appendPoint(point, _totalDistanceMeters);
     }
   }
 
-  DateTime? _lastDiskSaveTime;
   DateTime? _lastCloudSyncTime;
   double _lastSavedDistanceMeters = 0.0;
 
-  /// Start streaming GPS breadcrumbs every 3 meters
+  /// Start streaming GPS breadcrumbs with profile-aware settings and background foreground service
   void startTracking({
     required String userId,
     String? alertId,
+    TrackingProfile profile = TrackingProfile.normal,
     required void Function(BreadcrumbModel point, double totalDistance) onNewPoint,
     void Function(String error)? onError,
   }) {
-    if (_isTracking) return;
+    if (_isTracking && _currentProfile == profile) return;
     _isTracking = true;
-    _lastDiskSaveTime = null;
+    _currentProfile = profile;
     _lastCloudSyncTime = null;
     _lastSavedDistanceMeters = _totalDistanceMeters;
 
     _positionSub?.cancel();
 
-    // High accuracy real-time navigation tracking settings with 3m displacement filter
     late final LocationSettings locationSettings;
     if (defaultTargetPlatform == TargetPlatform.android) {
-      locationSettings = AndroidSettings(
-        accuracy: LocationAccuracy.bestForNavigation,
-        distanceFilter: 3,
-        intervalDuration: const Duration(seconds: 2),
-      );
+      if (profile == TrackingProfile.activeSos) {
+        // High-urgency SOS mode: 3m displacement, 2s interval, Android Foreground Service with wakelock
+        locationSettings = AndroidSettings(
+          accuracy: LocationAccuracy.bestForNavigation,
+          distanceFilter: 3,
+          intervalDuration: const Duration(seconds: 2),
+          foregroundNotificationConfig: const ForegroundNotificationConfig(
+            notificationTitle: 'Rakshak Connect Active Protection',
+            notificationText: 'Emergency background location tracking is active',
+            enableWakeLock: true,
+            setOngoing: true,
+          ),
+        );
+      } else {
+        // Normal viewing mode: 15m displacement, 8s interval (conserves battery)
+        locationSettings = AndroidSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 15,
+          intervalDuration: const Duration(seconds: 8),
+        );
+      }
     } else if (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS) {
       locationSettings = AppleSettings(
-        accuracy: LocationAccuracy.bestForNavigation,
-        distanceFilter: 3,
+        accuracy: profile == TrackingProfile.activeSos
+            ? LocationAccuracy.bestForNavigation
+            : LocationAccuracy.high,
+        distanceFilter: profile == TrackingProfile.activeSos ? 3 : 15,
         activityType: ActivityType.fitness,
         pauseLocationUpdatesAutomatically: false,
       );
     } else {
-      locationSettings = const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 3,
+      locationSettings = LocationSettings(
+        accuracy: profile == TrackingProfile.activeSos
+            ? LocationAccuracy.high
+            : LocationAccuracy.medium,
+        distanceFilter: profile == TrackingProfile.activeSos ? 3 : 15,
       );
     }
 
@@ -114,22 +151,18 @@ class LocationTrackingService {
         // Real-time live UI update (fluid on every fix)
         onNewPoint(newPoint, _totalDistanceMeters);
 
-        // Throttled persistence: save to local disk every 15s or 25m delta
-        final now = DateTime.now();
-        final distanceDelta = (_totalDistanceMeters - _lastSavedDistanceMeters).abs();
-        if (_lastDiskSaveTime == null ||
-            now.difference(_lastDiskSaveTime!).inSeconds >= 15 ||
-            distanceDelta >= 25.0) {
-          _lastDiskSaveTime = now;
-          _lastSavedDistanceMeters = _totalDistanceMeters;
-          saveTrailLocally();
-        }
+        // Fast streaming append to dedicated local file store
+        _storageService.appendPoint(newPoint, _totalDistanceMeters);
 
         // Throttled cloud sync: write to Firestore every 15s or 25m delta (protects quota)
+        final now = DateTime.now();
+        final distanceDelta =
+            (_totalDistanceMeters - _lastSavedDistanceMeters).abs();
         if (_lastCloudSyncTime == null ||
             now.difference(_lastCloudSyncTime!).inSeconds >= 15 ||
             distanceDelta >= 25.0) {
           _lastCloudSyncTime = now;
+          _lastSavedDistanceMeters = _totalDistanceMeters;
           _syncBreadcrumbToFirestore(userId, alertId, newPoint);
         }
       },
@@ -140,7 +173,7 @@ class LocationTrackingService {
     );
   }
 
-  /// Stop tracking and cancel GPS subscription with final disk flush
+  /// Stop tracking and cancel GPS subscription
   void stopTracking() {
     _isTracking = false;
     _positionSub?.cancel();
@@ -148,55 +181,62 @@ class LocationTrackingService {
     saveTrailLocally();
   }
 
-  /// Save breadcrumbs and cumulative distance to SharedPreferences
+  /// Save full breadcrumbs trail to dedicated persistent storage
   Future<void> saveTrailLocally() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final toSave = _breadcrumbs.length > _maxBreadcrumbsLimit
-          ? _breadcrumbs.sublist(_breadcrumbs.length - _maxBreadcrumbsLimit)
-          : _breadcrumbs;
-      final jsonList = toSave.map((b) => b.toJson()).toList();
-      await prefs.setStringList(_breadcrumbsKey, jsonList);
-      await prefs.setDouble(_totalDistanceKey, _totalDistanceMeters);
-    } catch (e) {
-      debugPrint('⚠️ LocationTrackingService: Failed to save trail locally: $e');
-    }
+    final toSave = _breadcrumbs.length > _maxBreadcrumbsLimit
+        ? _breadcrumbs.sublist(_breadcrumbs.length - _maxBreadcrumbsLimit)
+        : _breadcrumbs;
+    await _storageService.saveFullTrail(toSave);
   }
 
-  /// Load persisted breadcrumbs from SharedPreferences
+  /// Load persisted breadcrumbs from dedicated storage (with legacy SharedPreferences migration fallback)
   Future<List<BreadcrumbModel>> loadSavedTrail() async {
+    final trail = await _storageService.loadSavedTrail();
+    if (trail.isNotEmpty) return trail;
+
+    // Check for legacy SharedPreferences trail and migrate if found
     try {
       final prefs = await SharedPreferences.getInstance();
-      final jsonList = prefs.getStringList(_breadcrumbsKey);
-      if (jsonList == null || jsonList.isEmpty) return [];
-      return jsonList.map((s) => BreadcrumbModel.fromJson(s)).toList();
-    } catch (e) {
-      debugPrint('⚠️ LocationTrackingService: Failed to load saved trail: $e');
-      return [];
-    }
+      final legacyList = prefs.getStringList(_legacyBreadcrumbsKey);
+      if (legacyList != null && legacyList.isNotEmpty) {
+        final migrated =
+            legacyList.map((s) => BreadcrumbModel.fromJson(s)).toList();
+        await _storageService.saveFullTrail(migrated);
+        await prefs.remove(_legacyBreadcrumbsKey);
+        return migrated;
+      }
+    } catch (_) {}
+
+    return [];
   }
 
-  /// Load persisted cumulative distance from SharedPreferences
+  /// Load persisted cumulative distance from dedicated storage or legacy prefs
   Future<double> loadSavedDistance() async {
+    final dist = await _storageService.loadSavedTotalDistance();
+    if (dist > 0.0) return dist;
+
     try {
       final prefs = await SharedPreferences.getInstance();
-      return prefs.getDouble(_totalDistanceKey) ?? 0.0;
-    } catch (e) {
-      return 0.0;
-    }
+      final legacyDist = prefs.getDouble(_legacyTotalDistanceKey) ?? 0.0;
+      if (legacyDist > 0.0) {
+        await prefs.remove(_legacyTotalDistanceKey);
+        return legacyDist;
+      }
+    } catch (_) {}
+
+    return 0.0;
   }
 
   /// Clear both local in-memory trail and persistent storage
   Future<void> clearTrail() async {
     _breadcrumbs.clear();
     _totalDistanceMeters = 0.0;
+    await _storageService.clearTrail();
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_breadcrumbsKey);
-      await prefs.remove(_totalDistanceKey);
-    } catch (e) {
-      debugPrint('⚠️ LocationTrackingService: Failed to clear saved trail: $e');
-    }
+      await prefs.remove(_legacyBreadcrumbsKey);
+      await prefs.remove(_legacyTotalDistanceKey);
+    } catch (_) {}
   }
 
   /// Push individual breadcrumb to Firestore in background
@@ -248,6 +288,5 @@ class LocationTrackingService {
 
   void dispose() {
     stopTracking();
-    // Do not clear the trail here — tracks must persist across app restarts!
   }
 }

@@ -6,6 +6,8 @@ import '../../constants/app_strings.dart';
 import '../../localization/app_localizations.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/theme_provider.dart';
+import '../../providers/performance_provider.dart';
+import '../../services/adaptive_performance_service.dart';
 import '../../widgets/terms_and_conditions_dialog.dart';
 
 /// Settings screen with dark mode, notifications, language selection, and info links
@@ -16,6 +18,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final themeProvider = context.watch<ThemeProvider>();
     final localeProvider = context.watch<LocaleProvider>();
+    final perfProvider = context.watch<PerformanceProvider>();
     final activeLang = AppLocalizations.supportedLanguages.firstWhere(
       (l) => l.code == localeProvider.locale.languageCode,
       orElse: () => AppLocalizations.supportedLanguages.first,
@@ -51,6 +54,59 @@ class SettingsScreen extends StatelessWidget {
                 trailing: '${activeLang.nativeName} (${activeLang.code.toUpperCase()})',
                 onTap: () =>
                     Navigator.of(context).pushNamed(AppRoutes.language),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          // ── Performance & Battery Section ─────────────────
+          _SettingSection(
+            title: 'Performance & Battery',
+            children: [
+              _NavTile(
+                icon: Icons.speed_rounded,
+                label: 'Performance Mode',
+                trailing: perfProvider.setting.label,
+                onTap: () => _showPerformanceModeDialog(context, perfProvider),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.memory_rounded,
+                      size: 14,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Active: ${perfProvider.profile.displayName} • ${perfProvider.hardware.totalRamMb ~/ 1024}GB RAM (${perfProvider.hardware.cpuCores} Cores)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurface.withAlpha(160),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          // ── Privacy & Data Section ────────────────────────
+          _SettingSection(
+            title: 'Privacy & Data',
+            children: [
+              _NavTile(
+                icon: Icons.shield_rounded,
+                label: 'Privacy & Data Controls',
+                trailing: 'Manage',
+                onTap: () =>
+                    Navigator.of(context).pushNamed(AppRoutes.privacySettings),
               ),
             ],
           ),
@@ -245,3 +301,66 @@ class _SettingIcon extends StatelessWidget {
     );
   }
 }
+
+void _showPerformanceModeDialog(
+  BuildContext context,
+  PerformanceProvider provider,
+) {
+  showDialog(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      title: const Row(
+        children: [
+          Icon(Icons.speed_rounded, color: AppColors.primary),
+          SizedBox(width: 8),
+          Text('Performance Mode', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: PerformanceModeSetting.values.map((setting) {
+          final isSelected = provider.setting == setting;
+          // ignore: deprecated_member_use
+          return RadioListTile<PerformanceModeSetting>(
+            value: setting,
+            // ignore: deprecated_member_use
+            groupValue: provider.setting,
+            activeColor: AppColors.primary,
+            title: Text(
+              setting.label,
+              style: TextStyle(
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                fontSize: 14,
+              ),
+            ),
+            subtitle: Text(
+              setting == PerformanceModeSetting.auto
+                  ? 'Automatically adapts rendering & effects to device RAM and processor capability.'
+                  : setting == PerformanceModeSetting.low
+                      ? 'Single pulse ripple, zero blur, minimal battery drain. Best for older phones.'
+                      : setting == PerformanceModeSetting.balanced
+                          ? 'Moderate shadows and fluid animations for steady 60 FPS.'
+                          : 'Full 3-ring ripples and rich ambient depth.',
+              style: const TextStyle(fontSize: 11),
+            ),
+            // ignore: deprecated_member_use
+            onChanged: (val) {
+              if (val != null) {
+                provider.setMode(val);
+                Navigator.of(ctx).pop();
+              }
+            },
+          );
+        }).toList(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
+

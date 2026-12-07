@@ -33,6 +33,7 @@ class AppStrings {
   static const String sosButton = 'SOS';
   static const String tapToAlert = 'TAP TO ALERT';
   static const String myContacts = 'My Contacts';
+  static const String medicalCard = 'Medical Card';
   static const String liveLocation = 'Live Location';
   static const String emergencyCall = 'Emergency Call';
   static const String alertHistory = 'Alert History';

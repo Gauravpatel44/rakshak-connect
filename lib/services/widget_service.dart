@@ -47,14 +47,36 @@ class WidgetService {
     }
   }
 
-  /// Update widget status display on the home screen
-  Future<void> updateWidgetData({int contactCount = 0}) async {
+  /// Update widget status display on the home screen and cache emergency metadata for instant native SOS
+  Future<void> updateWidgetData({
+    int contactCount = 0,
+    String? userName,
+    List<String>? contactPhones,
+    String? lastLocation,
+  }) async {
     try {
       final statusText = contactCount > 0
           ? '● $contactCount Contact${contactCount > 1 ? 's' : ''} Ready'
           : '● Set Up Contacts';
 
       await HomeWidget.saveWidgetData<String>('widget_status_text', statusText);
+
+      if (userName != null && userName.isNotEmpty) {
+        await HomeWidget.saveWidgetData<String>('widget_user_name', userName);
+      }
+      if (contactPhones != null && contactPhones.isNotEmpty) {
+        await HomeWidget.saveWidgetData<String>(
+          'widget_contact_phones',
+          contactPhones.join(','),
+        );
+      }
+      if (lastLocation != null && lastLocation.isNotEmpty) {
+        await HomeWidget.saveWidgetData<String>(
+          'widget_last_location',
+          lastLocation,
+        );
+      }
+
       await HomeWidget.updateWidget(
         name: _androidWidgetName,
         androidName: _androidWidgetName,
@@ -106,7 +128,7 @@ class WidgetService {
             navState.pushNamed(
               AppRoutes.fakeCallIncoming,
               arguments: {
-                'name': 'Mom ❤️',
+                'name': 'Mom',
                 'phone': '+91 98765 43210',
                 'answered': false,
               },

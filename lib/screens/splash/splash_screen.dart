@@ -126,7 +126,7 @@ class _SplashScreenState extends State<SplashScreen> {
       Navigator.of(context).pushReplacementNamed(
         AppRoutes.fakeCallIncoming,
         arguments: {
-          'name': 'Mom ❤️',
+          'name': 'Mom',
           'phone': '+91 98765 43210',
           'answered': false,
         },

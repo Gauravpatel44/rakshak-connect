@@ -182,7 +182,7 @@ class _SirenScreenState extends State<SirenScreen>
                         const SizedBox(width: 8),
                         Text(
                           _isActive
-                              ? '🚨 PANIC SIREN ACTIVATED'
+                              ? 'PANIC SIREN ACTIVATED'
                               : 'Tap to trigger loud alarm & strobe',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
@@ -198,38 +198,43 @@ class _SirenScreenState extends State<SirenScreen>
 
                   const Spacer(),
 
-                  // ── Giant Glowing Alarm Button ─────────────────
-                  GestureDetector(
-                    onTap: _toggleSiren,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Pulsing outer ripple glow
-                        if (_isActive) ...[
-                          Container(
-                            width: 220,
-                            height: 220,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withAlpha(
-                                (60 * (1 - _pulseController.value)).toInt(),
+                  // ── Giant Glowing Alarm Button (Isolated RepaintBoundary) ──
+                  RepaintBoundary(
+                    child: GestureDetector(
+                      onTap: _toggleSiren,
+                      child: AnimatedBuilder(
+                        animation: _pulseController,
+                        builder: (_, child) => Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Pulsing outer ripple glow
+                            if (_isActive) ...[
+                              Container(
+                                width: 220,
+                                height: 220,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white.withAlpha(
+                                    (60 * (1 - _pulseController.value)).toInt(),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                          Container(
-                            width: 180,
-                            height: 180,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withAlpha(
-                                (80 * (1 - _pulseController.value)).toInt(),
+                              Container(
+                                width: 180,
+                                height: 180,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white.withAlpha(
+                                    (80 * (1 - _pulseController.value)).toInt(),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                        ],
-
-                        // Main Button Circle
-                        Container(
+                            ],
+                            child!,
+                          ],
+                        ),
+                        // Static button face
+                        child: Container(
                           width: 150,
                           height: 150,
                           decoration: BoxDecoration(
@@ -281,7 +286,7 @@ class _SirenScreenState extends State<SirenScreen>
                             ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
 

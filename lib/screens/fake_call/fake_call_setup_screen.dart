@@ -15,18 +15,18 @@ class FakeCallSetupScreen extends StatefulWidget {
 }
 
 class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
-  final _nameController = TextEditingController(text: 'Mom ❤️');
+  final _nameController = TextEditingController(text: 'Mom');
   final _phoneController = TextEditingController(text: '+91 98765 43210');
   int _selectedDelaySeconds = 5;
   Timer? _countdownTicker;
   bool _isTriggering = false;
 
-  final List<Map<String, String>> _presets = [
-    {'name': 'Mom ❤️', 'phone': '+91 98765 43210'},
-    {'name': 'Dad 👨', 'phone': '+91 98765 43211'},
-    {'name': 'Police Control 🚓', 'phone': '112'},
-    {'name': 'Boss / Office 🏢', 'phone': '+91 98220 12345'},
-    {'name': 'Doctor 🩺', 'phone': '+91 94000 55555'},
+  final List<Map<String, dynamic>> _presets = [
+    {'name': 'Mom', 'phone': '+91 98765 43210', 'icon': Icons.favorite_rounded},
+    {'name': 'Dad', 'phone': '+91 98765 43211', 'icon': Icons.person_rounded},
+    {'name': 'Police Control', 'phone': '112', 'icon': Icons.local_police_rounded},
+    {'name': 'Boss / Office', 'phone': '+91 98220 12345', 'icon': Icons.business_rounded},
+    {'name': 'Doctor', 'phone': '+91 94000 55555', 'icon': Icons.medical_services_rounded},
   ];
 
   final List<Map<String, dynamic>> _delays = [
@@ -75,7 +75,7 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
     setState(() => _isTriggering = true);
 
     final callerName = _nameController.text.trim().isEmpty
-        ? 'Mom ❤️'
+        ? 'Mom'
         : _nameController.text.trim();
     final callerNumber = _phoneController.text.trim().isEmpty
         ? '+91 98765 43210'
@@ -341,13 +341,18 @@ class _FakeCallSetupScreenState extends State<FakeCallSetupScreen> {
               children: _presets.map((preset) {
                 final isSelected = _nameController.text == preset['name'];
                 return ChoiceChip(
-                  label: Text(preset['name']!),
+                  avatar: Icon(
+                    preset['icon'] as IconData,
+                    size: 16,
+                    color: isSelected ? AppColors.primary : Colors.grey,
+                  ),
+                  label: Text(preset['name'] as String),
                   selected: isSelected,
                   onSelected: (selected) {
                     if (selected) {
                       setState(() {
-                        _nameController.text = preset['name']!;
-                        _phoneController.text = preset['phone']!;
+                        _nameController.text = preset['name'] as String;
+                        _phoneController.text = preset['phone'] as String;
                       });
                     }
                   },

@@ -58,15 +58,15 @@ class FirebaseSetupScreen extends StatelessWidget {
                     ),
                     const Divider(height: 24),
                     for (final step in const [
-                      '1️⃣  Go to console.firebase.google.com',
-                      '2️⃣  Create project → Add Android app',
+                      '1.  Go to console.firebase.google.com',
+                      '2.  Create project → Add Android app',
                       '      Package: com.gaurav.rakshak_connect',
-                      '3️⃣  Download google-services.json',
-                      '4️⃣  Place it in: android/app/',
-                      '5️⃣  Enable Email/Password Auth',
-                      '6️⃣  Create Firestore Database',
-                      '7️⃣  Update firebase_options.dart',
-                      '8️⃣  Hot restart the app ✅',
+                      '3.  Download google-services.json',
+                      '4.  Place it in: android/app/',
+                      '5.  Enable Email/Password Auth',
+                      '6.  Create Firestore Database',
+                      '7.  Update firebase_options.dart',
+                      '8.  Hot restart the app',
                     ])
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),

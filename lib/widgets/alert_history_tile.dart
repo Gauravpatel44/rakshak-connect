@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../constants/app_colors.dart';
 import '../models/alert_model.dart';
+import '../providers/alert_provider.dart';
 import '../services/audio_recorder_service.dart';
 
 /// List tile for displaying an alert history entry with ambient audio evidence playback
@@ -24,24 +27,31 @@ class _AlertHistoryTileState extends State<AlertHistoryTile> {
   Duration _duration = Duration.zero;
   Duration _position = Duration.zero;
 
+  StreamSubscription<PlayerState>? _stateSub;
+  StreamSubscription<Duration>? _durationSub;
+  StreamSubscription<Duration>? _positionSub;
+
   @override
   void initState() {
     super.initState();
-    _audioPlayer.onPlayerStateChanged.listen((state) {
+    _stateSub = _audioPlayer.onPlayerStateChanged.listen((state) {
       if (mounted) {
         setState(() => _isPlaying = state == PlayerState.playing);
       }
     });
-    _audioPlayer.onDurationChanged.listen((d) {
+    _durationSub = _audioPlayer.onDurationChanged.listen((d) {
       if (mounted) setState(() => _duration = d);
     });
-    _audioPlayer.onPositionChanged.listen((p) {
+    _positionSub = _audioPlayer.onPositionChanged.listen((p) {
       if (mounted) setState(() => _position = p);
     });
   }
 
   @override
   void dispose() {
+    _stateSub?.cancel();
+    _durationSub?.cancel();
+    _positionSub?.cancel();
     if (_activePlayingTile == this) {
       _activePlayingTile = null;
     }
@@ -83,6 +93,51 @@ class _AlertHistoryTileState extends State<AlertHistoryTile> {
     final uri = Uri.parse(widget.alert.locationLink);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final alert = widget.alert;
+    final alertProvider = context.read<AlertProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Emergency Alert?'),
+        content: const Text(
+          'This will permanently delete this alert record and any associated ambient audio evidence. This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      if (_isPlaying) {
+        await _audioPlayer.stop();
+      }
+      final success = await alertProvider.deleteAlert(
+        alert.alertId,
+        audioPath: alert.audioPath,
+      );
+      if (mounted && success) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Alert record and evidence deleted'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     }
   }
 
@@ -291,17 +346,34 @@ class _AlertHistoryTileState extends State<AlertHistoryTile> {
 
             const SizedBox(height: 8),
 
-            // ── Location Link Quick Button ───────────────
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _openLocationMap,
-                icon: const Icon(Icons.map_rounded, size: 16),
-                label: const Text(
-                  'View GPS Coordinates',
-                  style: TextStyle(fontSize: 12),
+            // ── Action Row: Delete Record & GPS Coordinates ───────────────
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                TextButton.icon(
+                  onPressed: () => _confirmDelete(context),
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 16,
+                    color: AppColors.error,
+                  ),
+                  label: const Text(
+                    'Delete',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.error,
+                    ),
+                  ),
                 ),
-              ),
+                TextButton.icon(
+                  onPressed: _openLocationMap,
+                  icon: const Icon(Icons.map_rounded, size: 16),
+                  label: const Text(
+                    'View GPS Coordinates',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

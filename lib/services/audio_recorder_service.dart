@@ -97,6 +97,114 @@ class AudioRecorderService {
     return path;
   }
 
+  /// Delete a specific recording file if it exists locally
+  static Future<bool> deleteAudioFile(String? path) async {
+    if (path == null || path.isEmpty) return false;
+    try {
+      final resolved = await resolveAudioPath(path);
+      if (resolved != null) {
+        final f = File(resolved);
+        if (await f.exists()) {
+          await f.delete();
+          debugPrint('🗑️ AudioRecorderService: Deleted audio file at $resolved');
+          return true;
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ AudioRecorderService: Failed to delete audio file: $e');
+    }
+    return false;
+  }
+
+  /// Cleans up emergency recordings older than [retentionDays] (default 7 days).
+  /// Allows injecting [targetDir] for unit testing.
+  static Future<int> cleanOldRecordings({
+    int retentionDays = 7,
+    Directory? targetDir,
+  }) async {
+    int deletedCount = 0;
+    try {
+      final dir = targetDir ?? await getApplicationDocumentsDirectory();
+      if (!await dir.exists()) return 0;
+
+      final now = DateTime.now();
+      final cutoff = now.subtract(Duration(days: retentionDays));
+      final files = dir.listSync();
+
+      for (final entity in files) {
+        if (entity is File &&
+            entity.path.contains('emergency_audio_') &&
+            entity.path.endsWith('.m4a')) {
+          DateTime? fileDate;
+
+          // Try parsing timestamp from filename e.g. emergency_audio_1726488000000.m4a
+          final match = RegExp(r'emergency_audio_(\d+)').firstMatch(entity.path);
+          if (match != null) {
+            final epoch = int.tryParse(match.group(1)!);
+            if (epoch != null) {
+              fileDate = DateTime.fromMillisecondsSinceEpoch(epoch);
+            }
+          }
+
+          // Fallback to file system last modified date
+          fileDate ??= entity.lastModifiedSync();
+
+          if (fileDate.isBefore(cutoff)) {
+            await entity.delete();
+            deletedCount++;
+            debugPrint('🧹 AudioRecorderService: Auto-purged old recording ${entity.path}');
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ AudioRecorderService: Retention cleanup failed: $e');
+    }
+    return deletedCount;
+  }
+
+  /// Wipes all local emergency audio recordings immediately.
+  /// Allows injecting [targetDir] for unit testing.
+  static Future<int> clearAllRecordings({Directory? targetDir}) async {
+    int deletedCount = 0;
+    try {
+      final dir = targetDir ?? await getApplicationDocumentsDirectory();
+      if (!await dir.exists()) return 0;
+
+      final files = dir.listSync();
+      for (final entity in files) {
+        if (entity is File &&
+            entity.path.contains('emergency_audio_') &&
+            entity.path.endsWith('.m4a')) {
+          await entity.delete();
+          deletedCount++;
+        }
+      }
+      debugPrint('🧹 AudioRecorderService: Wiped $deletedCount emergency recording(s)');
+    } catch (e) {
+      debugPrint('⚠️ AudioRecorderService: Clear all recordings failed: $e');
+    }
+    return deletedCount;
+  }
+
+  /// Calculates total bytes used by ambient emergency recordings
+  static Future<int> getAudioStorageBytes({Directory? targetDir}) async {
+    int totalBytes = 0;
+    try {
+      final dir = targetDir ?? await getApplicationDocumentsDirectory();
+      if (!await dir.exists()) return 0;
+
+      final files = dir.listSync();
+      for (final entity in files) {
+        if (entity is File &&
+            entity.path.contains('emergency_audio_') &&
+            entity.path.endsWith('.m4a')) {
+          totalBytes += await entity.length();
+        }
+      }
+    } catch (_) {}
+    return totalBytes;
+  }
+
   void dispose() {
     _stopTimer?.cancel();
     _recorder.dispose();

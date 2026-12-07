@@ -14,6 +14,9 @@ class MedicalProfileModel {
   final String heightCm;
   final String weightKg;
   final String emergencyNotes;
+  final String insuranceProvider;
+  final String insurancePolicyNumber;
+  final bool isLockScreenVisible;
   final DateTime updatedAt;
 
   const MedicalProfileModel({
@@ -28,6 +31,9 @@ class MedicalProfileModel {
     this.heightCm = '',
     this.weightKg = '',
     this.emergencyNotes = '',
+    this.insuranceProvider = '',
+    this.insurancePolicyNumber = '',
+    this.isLockScreenVisible = true,
     required this.updatedAt,
   });
 
@@ -38,7 +44,8 @@ class MedicalProfileModel {
       medications.isNotEmpty ||
       medicalConditions.isNotEmpty ||
       emergencyDoctorName.isNotEmpty ||
-      emergencyNotes.isNotEmpty;
+      emergencyNotes.isNotEmpty ||
+      insuranceProvider.isNotEmpty;
 
   factory MedicalProfileModel.empty(String userId) {
     return MedicalProfileModel(
@@ -53,6 +60,9 @@ class MedicalProfileModel {
       heightCm: '',
       weightKg: '',
       emergencyNotes: '',
+      insuranceProvider: '',
+      insurancePolicyNumber: '',
+      isLockScreenVisible: true,
       updatedAt: DateTime.now(),
     );
   }
@@ -83,6 +93,9 @@ class MedicalProfileModel {
       heightCm: map['heightCm'] ?? '',
       weightKg: map['weightKg'] ?? '',
       emergencyNotes: map['emergencyNotes'] ?? '',
+      insuranceProvider: map['insuranceProvider'] ?? '',
+      insurancePolicyNumber: map['insurancePolicyNumber'] ?? '',
+      isLockScreenVisible: map['isLockScreenVisible'] ?? true,
       updatedAt: parsedDate,
     );
   }
@@ -101,6 +114,9 @@ class MedicalProfileModel {
       'heightCm': heightCm,
       'weightKg': weightKg,
       'emergencyNotes': emergencyNotes,
+      'insuranceProvider': insuranceProvider,
+      'insurancePolicyNumber': insurancePolicyNumber,
+      'isLockScreenVisible': isLockScreenVisible,
       'updatedAt': Timestamp.fromDate(updatedAt),
     };
   }
@@ -119,6 +135,9 @@ class MedicalProfileModel {
       'heightCm': heightCm,
       'weightKg': weightKg,
       'emergencyNotes': emergencyNotes,
+      'insuranceProvider': insuranceProvider,
+      'insurancePolicyNumber': insurancePolicyNumber,
+      'isLockScreenVisible': isLockScreenVisible,
       'updatedAt': updatedAt.toIso8601String(),
     };
   }
@@ -139,6 +158,9 @@ class MedicalProfileModel {
     String? heightCm,
     String? weightKg,
     String? emergencyNotes,
+    String? insuranceProvider,
+    String? insurancePolicyNumber,
+    bool? isLockScreenVisible,
   }) {
     return MedicalProfileModel(
       userId: userId,
@@ -153,6 +175,10 @@ class MedicalProfileModel {
       heightCm: heightCm ?? this.heightCm,
       weightKg: weightKg ?? this.weightKg,
       emergencyNotes: emergencyNotes ?? this.emergencyNotes,
+      insuranceProvider: insuranceProvider ?? this.insuranceProvider,
+      insurancePolicyNumber:
+          insurancePolicyNumber ?? this.insurancePolicyNumber,
+      isLockScreenVisible: isLockScreenVisible ?? this.isLockScreenVisible,
       updatedAt: DateTime.now(),
     );
   }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import 'package:provider/provider.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_strings.dart';
@@ -8,6 +8,7 @@ import '../../models/contact_model.dart';
 import '../../providers/contact_provider.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/loading_overlay.dart';
+import '../../utils/phone_number_validator.dart';
 
 /// Add or Edit an emergency contact with device contacts picker
 class AddEditContactScreen extends StatefulWidget {
@@ -185,12 +186,13 @@ class _AddEditContactScreenState extends State<AddEditContactScreen> {
 
     setState(() => _isLoading = true);
     final provider = context.read<ContactProvider>();
+    final cleanPhone = PhoneNumberValidator.sanitize(_phoneController.text.trim());
     bool success;
 
     if (_isEditing) {
       final updated = _existingContact!.copyWith(
         name: _nameController.text.trim(),
-        phone: _phoneController.text.trim(),
+        phone: cleanPhone,
         relationship: _relationshipController.text.trim(),
       );
       success = await provider.updateContact(updated);
@@ -199,7 +201,7 @@ class _AddEditContactScreenState extends State<AddEditContactScreen> {
         contactId: '',
         userId: _userId,
         name: _nameController.text.trim(),
-        phone: _phoneController.text.trim(),
+        phone: cleanPhone,
         relationship: _relationshipController.text.trim(),
       );
       success = await provider.addContact(contact);
@@ -209,6 +211,7 @@ class _AddEditContactScreenState extends State<AddEditContactScreen> {
     setState(() => _isLoading = false);
 
     if (success) {
+      if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -352,49 +355,56 @@ class _AddEditContactScreenState extends State<AddEditContactScreen> {
                   hintText: AppStrings.phoneNumber,
                   prefixIcon: Icons.phone_outlined,
                   keyboardType: TextInputType.phone,
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return AppStrings.fieldRequired;
-                    if (v.length < 10) return AppStrings.invalidPhone;
-                    return null;
-                  },
+                  validator: PhoneNumberValidator.validate,
                 ),
                 const SizedBox(height: 16),
 
                 // ── Relationship Dropdown ─────────────────────
-                DropdownButtonFormField<String>(
-                  initialValue: _relationshipController.text.isEmpty
-                      ? null
-                      : _relationshipController.text,
-                  decoration: InputDecoration(
-                    hintText: AppStrings.relationship,
-                    prefixIcon: const Icon(Icons.people_outline_rounded,
-                        color: AppColors.textSecondary, size: 20),
-                    filled: true,
-                    // BUG-12 fix: use theme-aware fill so dropdown is visible in dark mode
-                    fillColor: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                  items: const [
-                    'Mother',
-                    'Father',
-                    'Sibling',
-                    'Spouse',
-                    'Friend',
-                    'Colleague',
-                    'Other',
-                  ]
-                      .map((r) =>
-                          DropdownMenuItem(value: r, child: Text(r)))
-                      .toList(),
-                  onChanged: (v) =>
-                      setState(() => _relationshipController.text = v ?? ''),
-                  validator: (v) =>
-                      v == null || v.isEmpty ? AppStrings.fieldRequired : null,
+                Builder(
+                  builder: (context) {
+                    const standardRelationships = [
+                      'Mother',
+                      'Father',
+                      'Sibling',
+                      'Spouse',
+                      'Friend',
+                      'Colleague',
+                      'Other',
+                    ];
+                    final currentRel = _relationshipController.text.trim();
+                    // Dynamically include existing custom relationship so Flutter never asserts
+                    final allItems = [
+                      ...standardRelationships,
+                      if (currentRel.isNotEmpty &&
+                          !standardRelationships.contains(currentRel))
+                        currentRel,
+                    ];
+
+                    return DropdownButtonFormField<String>(
+                      initialValue: currentRel.isEmpty ? null : currentRel,
+                      dropdownColor: Theme.of(context).cardColor,
+                      decoration: InputDecoration(
+                        hintText: AppStrings.relationship,
+                        prefixIcon: const Icon(Icons.people_outline_rounded,
+                            color: AppColors.textSecondary, size: 20),
+                        filled: true,
+                        fillColor: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                      items: allItems
+                          .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                          .toList(),
+                      onChanged: (v) =>
+                          setState(() => _relationshipController.text = v ?? ''),
+                      validator: (v) =>
+                          v == null || v.isEmpty ? AppStrings.fieldRequired : null,
+                    );
+                  },
                 ),
 
                 const SizedBox(height: 36),

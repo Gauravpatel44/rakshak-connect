@@ -63,6 +63,8 @@ class AlertModel {
   final AlertStatus status;
   final int contactsNotified;
   final String? audioPath;
+  final int? batteryLevel;
+  final String? locationType;
 
   const AlertModel({
     required this.alertId,
@@ -73,6 +75,8 @@ class AlertModel {
     required this.status,
     this.contactsNotified = 0,
     this.audioPath,
+    this.batteryLevel,
+    this.locationType,
   });
 
   /// Whether this alert has an emergency audio recording
@@ -101,6 +105,8 @@ class AlertModel {
       status: _parseStatus(map['status']),
       contactsNotified: (map['contactsNotified'] as num?)?.toInt() ?? 0,
       audioPath: map['audioPath'] as String?,
+      batteryLevel: (map['batteryLevel'] as num?)?.toInt(),
+      locationType: map['locationType'] as String?,
     );
   }
 
@@ -134,6 +140,8 @@ class AlertModel {
       'status': status.label.toLowerCase(),
       'contactsNotified': contactsNotified,
       'audioPath': audioPath,
+      'batteryLevel': batteryLevel,
+      'locationType': locationType,
     };
   }
 
@@ -148,6 +156,8 @@ class AlertModel {
       'status': status.label.toLowerCase(),
       'contactsNotified': contactsNotified,
       'audioPath': audioPath,
+      'batteryLevel': batteryLevel,
+      'locationType': locationType,
     };
   }
 
@@ -165,6 +175,8 @@ class AlertModel {
     AlertStatus? status,
     int? contactsNotified,
     String? audioPath,
+    int? batteryLevel,
+    String? locationType,
   }) {
     return AlertModel(
       alertId: alertId ?? this.alertId,
@@ -175,6 +187,8 @@ class AlertModel {
       status: status ?? this.status,
       contactsNotified: contactsNotified ?? this.contactsNotified,
       audioPath: audioPath ?? this.audioPath,
+      batteryLevel: batteryLevel ?? this.batteryLevel,
+      locationType: locationType ?? this.locationType,
     );
   }
 

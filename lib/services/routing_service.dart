@@ -274,11 +274,13 @@ class RoutingService {
     final effectiveDist = straightDist > 0 ? straightDist * 1.15 : 300.0;
     final duration = effectiveDist / 8.33; // ~30 km/h city driving speed
 
+    // Set isFromRoadNetwork: false because this is an emergency approximate corridor fallback,
+    // not a verified road network geometry.
     return RoutingResult(
       points: points,
       distanceMeters: effectiveDist,
       durationSeconds: duration,
-      isFromRoadNetwork: true,
+      isFromRoadNetwork: false,
     );
   }
 }

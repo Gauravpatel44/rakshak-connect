@@ -20,6 +20,7 @@ class _EditMedicalIdScreenState extends State<EditMedicalIdScreen> {
 
   String _bloodGroup = 'Unknown';
   bool _isOrganDonor = false;
+  bool _isLockScreenVisible = true;
   final _allergiesController = TextEditingController();
   final _medicationsController = TextEditingController();
   final _conditionsController = TextEditingController();
@@ -28,6 +29,8 @@ class _EditMedicalIdScreenState extends State<EditMedicalIdScreen> {
   final _heightController = TextEditingController();
   final _weightController = TextEditingController();
   final _notesController = TextEditingController();
+  final _insuranceProviderController = TextEditingController();
+  final _insurancePolicyController = TextEditingController();
 
   bool _initialized = false;
   bool _isLoading = false;
@@ -58,6 +61,7 @@ class _EditMedicalIdScreenState extends State<EditMedicalIdScreen> {
             ? profile.bloodGroup
             : 'Unknown';
         _isOrganDonor = profile.isOrganDonor;
+        _isLockScreenVisible = profile.isLockScreenVisible;
         _allergiesController.text = profile.allergies;
         _medicationsController.text = profile.medications;
         _conditionsController.text = profile.medicalConditions;
@@ -66,6 +70,8 @@ class _EditMedicalIdScreenState extends State<EditMedicalIdScreen> {
         _heightController.text = profile.heightCm;
         _weightController.text = profile.weightKg;
         _notesController.text = profile.emergencyNotes;
+        _insuranceProviderController.text = profile.insuranceProvider;
+        _insurancePolicyController.text = profile.insurancePolicyNumber;
       }
     }
   }
@@ -80,6 +86,8 @@ class _EditMedicalIdScreenState extends State<EditMedicalIdScreen> {
     _heightController.dispose();
     _weightController.dispose();
     _notesController.dispose();
+    _insuranceProviderController.dispose();
+    _insurancePolicyController.dispose();
     super.dispose();
   }
 
@@ -101,6 +109,9 @@ class _EditMedicalIdScreenState extends State<EditMedicalIdScreen> {
       heightCm: _heightController.text.trim(),
       weightKg: _weightController.text.trim(),
       emergencyNotes: _notesController.text.trim(),
+      insuranceProvider: _insuranceProviderController.text.trim(),
+      insurancePolicyNumber: _insurancePolicyController.text.trim(),
+      isLockScreenVisible: _isLockScreenVisible,
       updatedAt: DateTime.now(),
     );
 
@@ -235,6 +246,50 @@ class _EditMedicalIdScreenState extends State<EditMedicalIdScreen> {
                         value: _isOrganDonor,
                         onChanged: (val) =>
                             setState(() => _isOrganDonor = val),
+                        activeThumbColor: AppColors.primary,
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // ── Lock Screen Access Switch ─────────────────
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color:
+                        Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.lock_open_rounded,
+                          color: AppColors.primary, size: 22),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Show on Lock Screen',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 14),
+                            ),
+                            Text(
+                              'First responders can view ICE card without unlocking phone',
+                              style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: _isLockScreenVisible,
+                        onChanged: (val) =>
+                            setState(() => _isLockScreenVisible = val),
                         activeThumbColor: AppColors.primary,
                       ),
                     ],
@@ -402,6 +457,53 @@ class _EditMedicalIdScreenState extends State<EditMedicalIdScreen> {
                   decoration: InputDecoration(
                     hintText: 'Doctor Phone Number',
                     prefixIcon: const Icon(Icons.phone_outlined,
+                        color: AppColors.textSecondary),
+                    filled: true,
+                    fillColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 24),
+
+                // ── Health Insurance Details ──────────────────
+                const Text(
+                  'HEALTH INSURANCE (OPTIONAL)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _insuranceProviderController,
+                  decoration: InputDecoration(
+                    hintText: 'Provider e.g. Star Health, HDFC ERGO',
+                    prefixIcon: const Icon(Icons.health_and_safety_outlined,
+                        color: AppColors.textSecondary),
+                    filled: true,
+                    fillColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _insurancePolicyController,
+                  decoration: InputDecoration(
+                    hintText: 'Policy Number / TPA Member ID',
+                    prefixIcon: const Icon(Icons.badge_outlined,
                         color: AppColors.textSecondary),
                     filled: true,
                     fillColor: Theme.of(context)

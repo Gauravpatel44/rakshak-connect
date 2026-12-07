@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
 
@@ -179,6 +180,12 @@ class AppTheme {
         bodySmall: TextStyle(fontSize: 12, color: AppColors.textSecondary),
         labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
     );
   }
 
@@ -359,6 +366,12 @@ class AppTheme {
             fontSize: 14,
             fontWeight: FontWeight.w600,
             color: AppColors.textOnDark),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
       ),
     );
   }

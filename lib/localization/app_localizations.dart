@@ -27,9 +27,19 @@ class AppLocalizations {
   }
 
   static const List<AppLanguage> supportedLanguages = [
-    AppLanguage(code: 'en', name: 'English', nativeName: 'English', flag: '🇮🇳'),
+    AppLanguage(
+      code: 'en',
+      name: 'English',
+      nativeName: 'English',
+      flag: '🇮🇳',
+    ),
     AppLanguage(code: 'hi', name: 'Hindi', nativeName: 'हिन्दी', flag: '🇮🇳'),
-    AppLanguage(code: 'gu', name: 'Gujarati', nativeName: 'ગુજરાતી', flag: '🇮🇳'),
+    AppLanguage(
+      code: 'gu',
+      name: 'Gujarati',
+      nativeName: 'ગુજરાતી',
+      flag: '🇮🇳',
+    ),
     AppLanguage(code: 'mr', name: 'Marathi', nativeName: 'मराठी', flag: '🇮🇳'),
     AppLanguage(code: 'ta', name: 'Tamil', nativeName: 'தமிழ்', flag: '🇮🇳'),
     AppLanguage(code: 'te', name: 'Telugu', nativeName: 'తెలుగు', flag: '🇮🇳'),
@@ -52,6 +62,7 @@ class AppLocalizations {
       'safetyTips': 'Safety Tips',
       'panicSiren': 'Panic Siren',
       'medicalId': 'Medical ID & ICE',
+      'medicalCard': 'Medical Card',
       'home': 'Home',
       'contacts': 'Contacts',
       'govServices': 'Services',
@@ -92,6 +103,7 @@ class AppLocalizations {
       'safetyTips': 'सुरक्षा सुझाव',
       'panicSiren': 'पैनिक सायरन',
       'medicalId': 'मेडिकल आईडी (ICE)',
+      'medicalCard': 'मेडिकल कार्ड',
       'home': 'होम',
       'contacts': 'संपर्क',
       'govServices': 'सेवाएं',
@@ -132,6 +144,7 @@ class AppLocalizations {
       'safetyTips': 'સુરક્ષા ટિપ્સ',
       'panicSiren': 'પેનિક સાયરન',
       'medicalId': 'મેડિકલ ID (ICE)',
+      'medicalCard': 'મેડિકલ કાર્ડ',
       'home': 'હોમ',
       'contacts': 'સંપર્કો',
       'govServices': 'સેવાઓ',
@@ -172,6 +185,7 @@ class AppLocalizations {
       'safetyTips': 'सुरक्षा टिपा',
       'panicSiren': 'पॅनिक सायरन',
       'medicalId': 'वैद्यकीय आयडी (ICE)',
+      'medicalCard': 'वैद्यकीय कार्ड',
       'home': 'मुख्यपृष्ठ',
       'contacts': 'संपर्क',
       'govServices': 'सेवा',
@@ -212,6 +226,7 @@ class AppLocalizations {
       'safetyTips': 'பாதுகாப்பு குறிப்புகள்',
       'panicSiren': 'சைரன் ஒலி',
       'medicalId': 'மருத்துவ அட்டை (ICE)',
+      'medicalCard': 'மருத்துவ அட்டை',
       'home': 'முகப்பு',
       'contacts': 'தொடர்புகள்',
       'govServices': 'சேவைகள்',
@@ -252,6 +267,7 @@ class AppLocalizations {
       'safetyTips': 'భద్రతా చిట్కాలు',
       'panicSiren': 'సైరన్ మోగించు',
       'medicalId': 'మెడికల్ ఐడీ (ICE)',
+      'medicalCard': 'మెడికల్ కార్డు',
       'home': 'హోమ్',
       'contacts': 'పరిచయాలు',
       'govServices': 'సేవలు',
@@ -292,6 +308,7 @@ class AppLocalizations {
       'safetyTips': 'নিরাপত্তা টিপস',
       'panicSiren': 'প্যানিক সাইরেন',
       'medicalId': 'মেডিকেল আইডি (ICE)',
+      'medicalCard': 'মেডিকেল কার্ড',
       'home': 'হোম',
       'contacts': 'পরিচিতি',
       'govServices': 'সেবাসমূহ',
@@ -321,9 +338,28 @@ class AppLocalizations {
   /// Translate a given key to active language
   String t(String key) {
     final langCode = locale.languageCode;
-    return _localizedValues[langCode]?[key] ??
-        _localizedValues['en']?[key] ??
-        key;
+    final val = _localizedValues[langCode]?[key] ??
+        _localizedValues['en']?[key];
+    if (val != null) return val;
+    if (key == 'medicalCard') {
+      switch (langCode) {
+        case 'hi':
+          return 'मेडिकल कार्ड';
+        case 'gu':
+          return 'મેડિકલ કાર્ડ';
+        case 'mr':
+          return 'वैद्यकीय कार्ड';
+        case 'ta':
+          return 'மருத்துவ அட்டை';
+        case 'te':
+          return 'మెడికల్ కార్డు';
+        case 'bn':
+          return 'মেডিকেল কার্ড';
+        default:
+          return 'Medical Card';
+      }
+    }
+    return key;
   }
 }
 
@@ -331,15 +367,8 @@ class AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
   const AppLocalizationsDelegate();
 
   @override
-  bool isSupported(Locale locale) => [
-        'en',
-        'hi',
-        'gu',
-        'mr',
-        'ta',
-        'te',
-        'bn',
-      ].contains(locale.languageCode);
+  bool isSupported(Locale locale) =>
+      ['en', 'hi', 'gu', 'mr', 'ta', 'te', 'bn'].contains(locale.languageCode);
 
   @override
   Future<AppLocalizations> load(Locale locale) async {

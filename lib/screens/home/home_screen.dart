@@ -60,7 +60,13 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: _pages,
+        children: [
+          for (int i = 0; i < _pages.length; i++)
+            TickerMode(
+              enabled: _currentIndex == i,
+              child: _pages[i],
+            ),
+        ],
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
@@ -112,7 +118,11 @@ class _HomePage extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: AppColors.primary, size: 28),
+            Icon(
+              Icons.warning_amber_rounded,
+              color: AppColors.primary,
+              size: 28,
+            ),
             SizedBox(width: 8),
             Text(AppStrings.sosConfirmTitle),
           ],
@@ -164,7 +174,9 @@ class _HomePage extends StatelessWidget {
         contactProvider.loadContacts(userId);
         alertProvider.loadAlerts(userId);
         await OfflineQueueService.syncPendingAlerts(FirestoreService());
-        await WidgetService().updateWidgetData(contactCount: contactProvider.count);
+        await WidgetService().updateWidgetData(
+          contactCount: contactProvider.count,
+        );
       }
       await Future.delayed(const Duration(milliseconds: 500));
     }
@@ -179,86 +191,87 @@ class _HomePage extends StatelessWidget {
             parent: BouncingScrollPhysics(),
           ),
           slivers: [
-          // ── App Bar ─────────────────────────────────────────
-          SliverAppBar(
-            expandedHeight: 100,
-            floating: false,
-            pinned: true,
-            backgroundColor: AppColors.primary,
-            flexibleSpace: FlexibleSpaceBar(
-              // collapseMode: pin avoids parallax repaints
-              collapseMode: CollapseMode.pin,
-              background: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [AppColors.primaryDark, AppColors.primary],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+            // ── App Bar ─────────────────────────────────────────
+            SliverAppBar(
+              expandedHeight: 100,
+              floating: false,
+              pinned: true,
+              backgroundColor: AppColors.primary,
+              flexibleSpace: FlexibleSpaceBar(
+                // collapseMode: pin avoids parallax repaints
+                collapseMode: CollapseMode.pin,
+                background: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [AppColors.primaryDark, AppColors.primary],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
                   ),
-                ),
-                padding: const EdgeInsets.fromLTRB(20, 48, 20, 12),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Hello, $firstName 👋',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
+                  padding: const EdgeInsets.fromLTRB(20, 48, 20, 12),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Hello, $firstName',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                    const Text(
-                      AppStrings.staySafe,
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
-                    ),
-                  ],
+                      const Text(
+                        AppStrings.staySafe,
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
 
-          // ── Body ────────────────────────────────────────────
-          SliverToBoxAdapter(
-            child: Column(
-              children: [
-                const SizedBox(height: 40),
+            // ── Body ────────────────────────────────────────────
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  const SizedBox(height: 40),
 
-                // ── SOS Button — already has RepaintBoundary inside ──
-                SosButton(
-                  onTap: () => _onSosTap(context),
-                  isSending: isSending,
-                ),
-
-                const SizedBox(height: 28),
-
-                // ── Quick Action Cards ──────────────────────────
-                // No flutter_animate here — cards are static after first render
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 20),
-                  child: _QuickCards(),
-                ),
-
-                const SizedBox(height: 24),
-
-                // ── Government Services Teaser ──────────────────
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: _GovServiceTeaser(
-                    onTap: () => Navigator.of(context)
-                        .pushNamed(AppRoutes.governmentServices),
+                  // ── SOS Button — already has RepaintBoundary inside ──
+                  SosButton(
+                    onTap: () => _onSosTap(context),
+                    isSending: isSending,
                   ),
-                ),
 
-                const SizedBox(height: 32),
-              ],
+                  const SizedBox(height: 28),
+
+                  // ── Quick Action Cards ──────────────────────────
+                  // No flutter_animate here — cards are static after first render
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    child: _QuickCards(),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // ── Government Services Teaser ──────────────────
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: _GovServiceTeaser(
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pushNamed(AppRoutes.governmentServices),
+                    ),
+                  ),
+
+                  const SizedBox(height: 32),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
   }
 }
 
@@ -280,18 +293,16 @@ class _QuickCards extends StatelessWidget {
       childAspectRatio: 1.1,
       children: [
         EmergencyCard(
-          title: l10n.t('myContacts'),
-          icon: Icons.contacts_rounded,
+          title: l10n.t('medicalCard') == 'medicalCard'
+              ? AppStrings.medicalCard
+              : l10n.t('medicalCard'),
+          icon: Icons.medical_services_rounded,
           color: const Color(0xFF9C27B0),
-          // Bug #12 fix: actually navigate to contacts screen
-          onTap: () => Navigator.of(context).pushNamed(AppRoutes.contacts),
+          onTap: () => Navigator.of(context).pushNamed(AppRoutes.medicalId),
         ),
         EmergencyCard(
           title: l10n.t('panicSiren'),
-          customIcon: const SirenIcon(
-            color: Color(0xFFE65100),
-            size: 28,
-          ),
+          customIcon: const SirenIcon(color: Color(0xFFE65100), size: 28),
           color: const Color(0xFFE65100),
           onTap: () => Navigator.of(context).pushNamed(AppRoutes.siren),
         ),
@@ -317,8 +328,7 @@ class _QuickCards extends StatelessWidget {
           title: l10n.t('safetyTips'),
           icon: Icons.lightbulb_outline_rounded,
           color: const Color(0xFFE91E63),
-          onTap: () =>
-              Navigator.of(context).pushNamed(AppRoutes.emergencyTips),
+          onTap: () => Navigator.of(context).pushNamed(AppRoutes.emergencyTips),
         ),
       ],
     );
@@ -371,8 +381,11 @@ class _GovServiceTeaser extends StatelessWidget {
                     ],
                   ),
                 ),
-                Icon(Icons.arrow_forward_ios_rounded,
-                    color: Colors.white70, size: 16),
+                Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  color: Colors.white70,
+                  size: 16,
+                ),
               ],
             ),
           ),

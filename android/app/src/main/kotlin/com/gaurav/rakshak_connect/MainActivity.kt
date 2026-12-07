@@ -11,6 +11,14 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -205,6 +213,192 @@ class MainActivity : FlutterActivity() {
                             )
                         )
                     }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.gaurav.rakshak_connect/device_performance")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getDevicePerformanceInfo" -> {
+                        try {
+                            val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                            val memInfo = android.app.ActivityManager.MemoryInfo()
+                            activityManager?.getMemoryInfo(memInfo)
+                            val totalRamMb = (memInfo.totalMem / (1024 * 1024)).toInt()
+                            val isLowRam = activityManager?.isLowRamDevice ?: false
+                            val cores = Runtime.getRuntime().availableProcessors()
+                            val sdkInt = Build.VERSION.SDK_INT
+
+                            result.success(
+                                mapOf(
+                                    "totalRamMb" to totalRamMb,
+                                    "isLowRam" to isLowRam,
+                                    "cores" to cores,
+                                    "sdkInt" to sdkInt
+                                )
+                            )
+                        } catch (e: Exception) {
+                            result.error("PERFORMANCE_INFO_ERROR", e.message, null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.gaurav.rakshak_connect/emergency_telephony")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "sendDirectSms" -> {
+                        // Emergency SMS is dispatched via native multi-recipient composer draft (`sms:` URI).
+                        // Background SmsManager is disabled to ensure 100% Google Play Protect compliance.
+                        result.success(mapOf("status" to "use_composer"))
+                    }
+
+                    "makeDirectCall" -> {
+                        val rawNumber = call.argument<String>("phoneNumber") ?: ""
+                        val cleanNumber = rawNumber.replace(Regex("[^0-9+]"), "")
+                        if (cleanNumber.isEmpty()) {
+                            result.success(mapOf("status" to "invalid_arguments"))
+                            return@setMethodCallHandler
+                        }
+
+                        val hasCallPermission = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+                        if (hasCallPermission) {
+                            try {
+                                val callUri = Uri.fromParts("tel", cleanNumber, null)
+                                val intent = Intent(Intent.ACTION_CALL, callUri).apply {
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                }
+                                startActivity(intent)
+                                android.util.Log.d("MainActivity", "makeDirectCall: direct call placed to $cleanNumber")
+                                result.success(mapOf("status" to "direct_dialed"))
+                            } catch (e: Exception) {
+                                android.util.Log.e("MainActivity", "makeDirectCall ACTION_CALL failed: ${e.message}", e)
+                                val dialUri = Uri.fromParts("tel", cleanNumber, null)
+                                val dialIntent = Intent(Intent.ACTION_DIAL, dialUri).apply {
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                }
+                                startActivity(dialIntent)
+                                result.success(mapOf("status" to "dialer_opened"))
+                            }
+                        } else {
+                            android.util.Log.w("MainActivity", "makeDirectCall: CALL_PHONE permission not granted, opening dialer")
+                            val dialUri = Uri.fromParts("tel", cleanNumber, null)
+                            val dialIntent = Intent(Intent.ACTION_DIAL, dialUri).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                            startActivity(dialIntent)
+                            result.success(mapOf("status" to "dialer_opened"))
+                        }
+                    }
+
+                    "getDeviceDiagnostics" -> {
+                        var batteryLevel = -1
+                        var isCharging = false
+                        try {
+                            val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                            if (bm != null) {
+                                batteryLevel = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                    isCharging = bm.isCharging
+                                }
+                            }
+                            if (batteryLevel == -1) {
+                                val ifilter = android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+                                val batteryStatus = registerReceiver(null, ifilter)
+                                val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                                val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+                                if (level >= 0 && scale > 0) {
+                                    batteryLevel = (level * 100) / scale
+                                }
+                                val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                                isCharging = (status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
+                            }
+                        } catch (_: Exception) {}
+
+                        var networkType = "none"
+                        var isOnline = false
+                        try {
+                            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                val activeNet = cm?.activeNetwork
+                                val caps = cm?.getNetworkCapabilities(activeNet)
+                                if (caps != null) {
+                                    if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                                        isOnline = true
+                                    }
+                                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                                        networkType = "wifi"
+                                    } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                                        networkType = "cellular"
+                                    } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                                        networkType = "ethernet"
+                                    }
+                                }
+                            } else {
+                                @Suppress("DEPRECATION")
+                                val netInfo = cm?.activeNetworkInfo
+                                @Suppress("DEPRECATION")
+                                if (netInfo != null && netInfo.isConnected) {
+                                    isOnline = true
+                                    networkType = if (netInfo.type == ConnectivityManager.TYPE_WIFI) "wifi" else "cellular"
+                                }
+                            }
+                        } catch (_: Exception) {}
+
+                        result.success(mapOf(
+                            "batteryLevel" to batteryLevel,
+                            "isCharging" to isCharging,
+                            "networkType" to networkType,
+                            "isOnline" to isOnline
+                        ))
+                    }
+
+                    "isBatteryOptimizationIgnored" -> {
+                        try {
+                            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                            val isIgnored = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && pm != null) {
+                                pm.isIgnoringBatteryOptimizations(packageName)
+                            } else {
+                                true
+                            }
+                            result.success(isIgnored)
+                        } catch (e: Exception) {
+                            result.success(true)
+                        }
+                    }
+
+                    "requestIgnoreBatteryOptimizations" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                                if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                        data = Uri.parse("package:$packageName")
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                    }
+                                    startActivity(intent)
+                                    result.success(true)
+                                } else {
+                                    result.success(true)
+                                }
+                            } else {
+                                result.success(true)
+                            }
+                        } catch (e: Exception) {
+                            try {
+                                val fallbackIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                }
+                                startActivity(fallbackIntent)
+                                result.success(true)
+                            } catch (_: Exception) {
+                                result.success(false)
+                            }
+                        }
+                    }
+
                     else -> result.notImplemented()
                 }
             }

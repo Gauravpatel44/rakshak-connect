@@ -6,7 +6,6 @@ import 'package:latlong2/latlong.dart' as osm;
 import 'package:mappls_gl/mappls_gl.dart' as mappls;
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'dart:ui' as ui;
 import '../../constants/app_colors.dart';
 import '../../models/breadcrumb_model.dart';
@@ -16,6 +15,11 @@ import '../../providers/location_provider.dart';
 import '../../services/routing_service.dart';
 import '../../services/safe_places_service.dart';
 import '../../services/sms_service.dart';
+import '../../services/direct_call_service.dart';
+import '../../widgets/location/category_chip.dart';
+import '../../widgets/location/safe_place_card.dart';
+import '../../widgets/location/selected_place_card.dart';
+import '../../widgets/location/telemetry_card.dart';
 
 /// Live location screen with Mappls (MapmyIndia) Vector Map & OpenStreetMap fallback,
 /// Real-Time Breadcrumb Trail, and Speed Telemetry HUD
@@ -665,7 +669,8 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
                 child: Row(
                   children: [
                     _buildCategoryChip(
-                      label: '🚓 Police',
+                      label: 'Police',
+                      icon: Icons.local_police_rounded,
                       isSelected: _selectedCategory == SafePlaceType.police,
                       onTap: () => _onCategoryFilterSelected(
                           _selectedCategory == SafePlaceType.police
@@ -675,7 +680,8 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
                     ),
                     const SizedBox(width: 8),
                     _buildCategoryChip(
-                      label: '🏥 Hospitals',
+                      label: 'Hospitals',
+                      icon: Icons.local_hospital_rounded,
                       isSelected: _selectedCategory == SafePlaceType.hospital,
                       onTap: () => _onCategoryFilterSelected(
                           _selectedCategory == SafePlaceType.hospital
@@ -685,7 +691,8 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
                     ),
                     const SizedBox(width: 8),
                     _buildCategoryChip(
-                      label: '🚒 Fire Stations',
+                      label: 'Fire Stations',
+                      icon: Icons.local_fire_department_rounded,
                       isSelected: _selectedCategory == SafePlaceType.fireStation,
                       onTap: () => _onCategoryFilterSelected(
                           _selectedCategory == SafePlaceType.fireStation
@@ -695,7 +702,8 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
                     ),
                     const SizedBox(width: 8),
                     _buildCategoryChip(
-                      label: '🛡️ Shelters',
+                      label: 'Shelters',
+                      icon: Icons.shield_rounded,
                       isSelected: _selectedCategory == SafePlaceType.safeShelter,
                       onTap: () => _onCategoryFilterSelected(
                           _selectedCategory == SafePlaceType.safeShelter
@@ -1438,61 +1446,22 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
   }
 
   Future<void> _callSafePlace(String phoneNumber) async {
-    final uri = Uri.parse('tel:$phoneNumber');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    }
+    await DirectCallService.makeCall(phoneNumber);
   }
 
   Widget _buildCategoryChip({
     required String label,
+    IconData? icon,
     required bool isSelected,
     required VoidCallback onTap,
     required bool isDark,
   }) {
-    return GestureDetector(
+    return CategoryChip(
+      label: label,
+      icon: icon,
+      isSelected: isSelected,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppColors.primary
-              : (isDark
-                  ? const Color(0xFF1E293B).withAlpha(240)
-                  : Colors.white.withAlpha(240)),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected
-                ? AppColors.primary
-                : (isDark ? Colors.white24 : Colors.black12),
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: AppColors.primary.withAlpha(80),
-                    blurRadius: 6,
-                  )
-                ]
-              : const [
-                  BoxShadow(
-                    color: Colors.black12,
-                    blurRadius: 4,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            color: isSelected
-                ? Colors.white
-                : (isDark ? Colors.white70 : Colors.black87),
-          ),
-        ),
-      ),
+      isDark: isDark,
     );
   }
 
@@ -1859,232 +1828,23 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
           )
         : 0.0;
     final distanceStr = SafePlacesService.formatDistance(distanceMeters);
-    final isNavigatingToThis = _activeNavigationDestination?.id == place.id;
-    final isSelected = _selectedSafePlace?.id == place.id;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark
-            ? (isSelected
-                ? const Color(0xFF1E293B)
-                : const Color(0xFF1E293B).withAlpha(180))
-            : (isSelected ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC)),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isSelected
-              ? AppColors.primary
-              : (isDark ? Colors.white12 : Colors.black.withAlpha(20)),
-          width: isSelected ? 1.5 : 1.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(isDark ? 25 : 8),
-            blurRadius: 4,
-            offset: const Offset(0, 1.5),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => _onSelectSafePlace(place),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: place.color.withAlpha(25),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(place.icon, color: place.color, size: 19),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            place.name,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Text(
-                                distanceStr,
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0097A7),
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                '•',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: isDark ? Colors.white38 : Colors.black38,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Expanded(
-                                child: Text(
-                                  place.statusText,
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF388E3C),
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            place.address,
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: isDark ? Colors.white60 : Colors.black54,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                // Action Buttons Row (Directions + Call + Pin)
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: SizedBox(
-                        height: 32,
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            if (isNavigatingToThis) {
-                              _clearInAppNavigation();
-                            } else {
-                              _startInAppNavigation(place);
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: isNavigatingToThis
-                                ? const Color(0xFFD32F2F)
-                                : const Color(0xFF0097A7),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            elevation: 0,
-                          ),
-                          icon: _isLoadingRoute && isNavigatingToThis
-                              ? const SizedBox(
-                                  width: 13,
-                                  height: 13,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Icon(
-                                  isNavigatingToThis
-                                      ? Icons.close_rounded
-                                      : Icons.directions_rounded,
-                                  size: 15,
-                                ),
-                          label: Text(
-                            _isLoadingRoute && isNavigatingToThis
-                                ? 'ROUTING...'
-                                : isNavigatingToThis
-                                    ? 'CANCEL'
-                                    : 'DIRECTIONS',
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      flex: 2,
-                      child: SizedBox(
-                        height: 32,
-                        child: OutlinedButton.icon(
-                          onPressed: () => _callSafePlace(place.phoneNumber),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF388E3C),
-                            side: const BorderSide(
-                              color: Color(0xFF388E3C),
-                              width: 1.1,
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          icon: const Icon(Icons.phone_rounded, size: 13),
-                          label: const Text(
-                            'CALL',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      width: 32,
-                      height: 32,
-                      child: IconButton(
-                        onPressed: () => _onSelectSafePlace(place),
-                        tooltip: 'Show on Map',
-                        style: IconButton.styleFrom(
-                          backgroundColor: isDark
-                              ? Colors.white.withAlpha(15)
-                              : Colors.black.withAlpha(10),
-                          padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        icon: const Icon(
-                          Icons.place_rounded,
-                          size: 16,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return SafePlaceCard(
+      place: place,
+      distanceStr: distanceStr,
+      isDark: isDark,
+      isSelected: _selectedSafePlace?.id == place.id,
+      isNavigatingToThis: _activeNavigationDestination?.id == place.id,
+      isLoadingRoute: _isLoadingRoute,
+      onSelect: () => _onSelectSafePlace(place),
+      onToggleNavigation: () {
+        if (_activeNavigationDestination?.id == place.id) {
+          _clearInAppNavigation();
+        } else {
+          _startInAppNavigation(place);
+        }
+      },
+      onCall: () => _callSafePlace(place.phoneNumber),
     );
   }
 
@@ -2095,278 +1855,23 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
     LocationProvider location,
     bool isDark,
   ) {
-    final distanceMeters = location.hasLocation
-        ? Geolocator.distanceBetween(
-            location.latitude!,
-            location.longitude!,
-            place.latitude,
-            place.longitude,
-          )
-        : 0.0;
-    final distanceStr = SafePlacesService.formatDistance(distanceMeters);
-    final isNavigatingToThis = _activeNavigationDestination?.id == place.id;
-
-    // Collapsed state when drawer is moved down while a place is selected
-    if (!_isDrawerExpanded) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => setState(() => _isDrawerExpanded = true),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Grab handle
-              Container(
-                width: 38,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 6),
-                decoration: BoxDecoration(
-                  color: Colors.grey.withAlpha(100),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: place.color.withAlpha(25),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(place.icon, color: place.color, size: 15),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      place.name,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    distanceStr,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0097A7),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton(
-                    icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 22, color: Colors.grey),
-                    tooltip: 'Expand Details',
-                    onPressed: () => setState(() => _isDrawerExpanded = true),
-                    constraints: const BoxConstraints(),
-                    padding: EdgeInsets.zero,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Drag handle
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: Colors.grey.withAlpha(100),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-
-          // Category Badge, Distance & Actions (Move Down + Close)
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: place.color.withAlpha(25),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(place.icon, size: 13, color: place.color),
-                    const SizedBox(width: 4),
-                    Text(
-                      place.typeLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: place.color,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.grey.withAlpha(25),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.near_me_rounded,
-                        size: 12, color: Colors.grey),
-                    const SizedBox(width: 3),
-                    Text(
-                      '$distanceStr away',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.grey,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
-              // Move Down button
-              IconButton(
-                icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                    size: 22, color: Colors.grey),
-                tooltip: 'Move Down / Show Map',
-                onPressed: () => setState(() => _isDrawerExpanded = false),
-                constraints: const BoxConstraints(),
-                padding: const EdgeInsets.all(4),
-              ),
-              const SizedBox(width: 4),
-              // Close / Deselect button
-              IconButton(
-                icon: const Icon(Icons.close_rounded,
-                    size: 20, color: Colors.grey),
-                tooltip: 'Back to Safe Places',
-                onPressed: () {
-                  setState(() => _selectedSafePlace = null);
-                },
-                constraints: const BoxConstraints(),
-                padding: const EdgeInsets.all(4),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-
-          // Place Name
-          Text(
-            place.name,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.2,
-            ),
-          ),
-          const SizedBox(height: 3),
-
-          // Address & Status
-          Text(
-            '${place.address} • ${place.statusText}',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: isDark ? Colors.white70 : Colors.black54,
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Action Buttons: In-App Directions & Call
-          Row(
-            children: [
-              Expanded(
-                flex: 2,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    if (isNavigatingToThis) {
-                      _clearInAppNavigation();
-                    } else {
-                      _startInAppNavigation(place);
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isNavigatingToThis
-                        ? const Color(0xFFD32F2F)
-                        : const Color(0xFF0097A7),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: _isLoadingRoute && isNavigatingToThis
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Icon(
-                          isNavigatingToThis
-                              ? Icons.close_rounded
-                              : Icons.alt_route_rounded,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                  label: Text(
-                    _isLoadingRoute && isNavigatingToThis
-                        ? 'CALCULATING ROAD...'
-                        : isNavigatingToThis
-                            ? 'CANCEL ROUTE'
-                            : 'IN-APP DIRECTIONS',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 1,
-                child: OutlinedButton.icon(
-                  onPressed: () => _callSafePlace(place.phoneNumber),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    side: const BorderSide(
-                        color: Color(0xFF388E3C), width: 1.5),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: const Icon(Icons.phone_rounded,
-                      color: Color(0xFF388E3C), size: 16),
-                  label: const Text(
-                    'CALL',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF388E3C),
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+    return SelectedPlaceCard(
+      place: place,
+      location: location,
+      isDark: isDark,
+      isDrawerExpanded: _isDrawerExpanded,
+      isNavigatingToThis: _activeNavigationDestination?.id == place.id,
+      isLoadingRoute: _isLoadingRoute,
+      onToggleExpanded: () => setState(() => _isDrawerExpanded = !_isDrawerExpanded),
+      onClose: () => setState(() => _selectedSafePlace = null),
+      onToggleNavigation: () {
+        if (_activeNavigationDestination?.id == place.id) {
+          _clearInAppNavigation();
+        } else {
+          _startInAppNavigation(place);
+        }
+      },
+      onCall: (phone) => _callSafePlace(phone ?? ''),
     );
   }
 
@@ -2563,7 +2068,7 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
           Row(
             children: [
               Expanded(
-                child: _TelemetryCard(
+                child: TelemetryCard(
                   label: 'SPEED',
                   value: '${location.currentSpeedKmh.toStringAsFixed(1)} km/h',
                   icon: Icons.speed_rounded,
@@ -2572,7 +2077,7 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _TelemetryCard(
+                child: TelemetryCard(
                   label: 'DISTANCE',
                   value: location.totalDistanceString,
                   icon: Icons.route_rounded,
@@ -2581,7 +2086,7 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _TelemetryCard(
+                child: TelemetryCard(
                   label: 'ACCURACY',
                   value: '±${location.currentAccuracy.toStringAsFixed(0)}m',
                   icon: Icons.gps_fixed_rounded,
@@ -2660,58 +2165,3 @@ class _LiveLocationScreenState extends State<LiveLocationScreen>
   }
 }
 
-class _TelemetryCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color accentColor;
-
-  const _TelemetryCard({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.accentColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 14, color: accentColor),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.5,
-                  color: Theme.of(context).colorScheme.onSurface.withAlpha(140),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: accentColor,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-    );
-  }
-}

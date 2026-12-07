@@ -3,21 +3,36 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import '../models/alert_model.dart';
 import '../models/contact_model.dart';
+import '../models/sos_dispatch_result.dart';
 import '../services/audio_recorder_service.dart';
 import '../services/firestore_service.dart';
-import '../services/location_service.dart';
 import '../services/offline_queue_service.dart';
-import '../services/sms_service.dart';
+import '../services/sos_coordinator.dart';
 
-/// Enum for SOS trigger states
-enum SosState { idle, confirming, sending, success, failed }
+/// Enum for SOS trigger states with granular progress stages
+enum SosState {
+  idle,
+  confirming,
+  sending,
+  acquiringLocation,
+  savingLocally,
+  dispatchingChannels,
+  callingEmergency,
+  success,
+  partialSuccess,
+  failed,
+}
 
-/// Manages SOS alert triggering, offline emergency fallback, audio recording, and alert history
+/// Manages SOS alert UI state, offline emergency fallback, audio recording, and alert history
 class AlertProvider extends ChangeNotifier {
-  final FirestoreService _firestoreService = FirestoreService();
-  final LocationService _locationService = LocationService();
-  final SmsService _smsService = SmsService();
-  final AudioRecorderService _audioRecorderService = AudioRecorderService();
+  final SosCoordinator _coordinator;
+  final FirestoreService _firestoreService;
+
+  AlertProvider({
+    SosCoordinator? coordinator,
+    FirestoreService? firestoreService,
+  })  : _coordinator = coordinator ?? SosCoordinator(),
+        _firestoreService = firestoreService ?? FirestoreService();
 
   SosState _sosState = SosState.idle;
   List<AlertModel> _alerts = [];
@@ -25,6 +40,7 @@ class AlertProvider extends ChangeNotifier {
   Position? _lastPosition;
   bool _isOfflineMode = false;
   String? _lastRecordedAudioPath;
+  SosDispatchResult? _activeDispatchResult;
 
   // Filter state
   AlertStatusFilter _statusFilter = AlertStatusFilter.all;
@@ -41,8 +57,15 @@ class AlertProvider extends ChangeNotifier {
   List<AlertModel> get alerts => _alerts;
   String? get error => _error;
   Position? get lastPosition => _lastPosition;
-  bool get isSending => _sosState == SosState.sending;
+  String? get lastRecordedAudioPath => _lastRecordedAudioPath;
+  bool get isSending =>
+      _sosState == SosState.sending ||
+      _sosState == SosState.acquiringLocation ||
+      _sosState == SosState.savingLocally ||
+      _sosState == SosState.dispatchingChannels ||
+      _sosState == SosState.callingEmergency;
   bool get isOfflineMode => _isOfflineMode;
+  SosDispatchResult? get activeDispatchResult => _activeDispatchResult;
 
   // Filter getters
   AlertStatusFilter get statusFilter => _statusFilter;
@@ -121,13 +144,15 @@ class AlertProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ── Trigger SOS (Online + Zero-Internet Offline Fallback) ──────
+  // ── Trigger SOS (Multi-Channel Granular Dispatch) ──────
 
-  /// Main SOS flow: get location → (online Firestore / offline local queue) → send native SMS
+  /// Initiates emergency SOS flow by delegating orchestration to [SosCoordinator]
+  /// and translating stage callbacks into reactive UI state.
   Future<void> triggerSOS({
     required String userId,
     required String userName,
     required List<ContactModel> contacts,
+    String? emergencyPhoneNumber,
   }) async {
     if (contacts.isEmpty) {
       _error = 'No emergency contacts found. Please add contacts first.';
@@ -137,95 +162,49 @@ class AlertProvider extends ChangeNotifier {
 
     _cancelled = false;
     _isOfflineMode = false;
-    _setSosState(SosState.sending);
+    _activeDispatchResult = null;
+    _error = null;
 
-    // Start ambient emergency audio recording asynchronously (non-blocking)
-    try {
-      _audioRecorderService.startEmergencyRecording(durationSeconds: 20).then((path) {
-        _lastRecordedAudioPath = path;
-      });
-    } catch (_) {}
-
-    String? alertId;
-    try {
-      // 1. Get GPS coordinates (hardware GPS works without mobile data)
-      final position = await _locationService.getCurrentPosition();
-      if (_cancelled) return;
-
-      if (position == null) throw Exception('Unable to get GPS location');
-      _lastPosition = position;
-
-      final alert = AlertModel(
-        alertId: '',
-        userId: userId,
-        latitude: position.latitude,
-        longitude: position.longitude,
-        time: DateTime.now(),
-        status: AlertStatus.sending,
-        contactsNotified: contacts.length,
-        audioPath: _lastRecordedAudioPath,
-      );
-
-      // 2. Try online Firestore with 3.5s timeout safeguard; fallback to Offline Queue if no internet
-      try {
-        alertId = await _firestoreService
-            .saveAlert(alert)
-            .timeout(const Duration(milliseconds: 3500));
-      } catch (networkErr) {
-        debugPrint(
-            '📡 AlertProvider: Network/Firestore unavailable ($networkErr). Switching to Offline Mode.');
-        _isOfflineMode = true;
-        // Cache alert locally so it syncs when connection returns
-        await OfflineQueueService.enqueueOfflineAlert(alert);
-      }
-
-      if (_cancelled) return;
-
-      // 3. Send SMS to ALL contacts in a SINGLE multi-recipient draft.
-      //    (Looping launchUrl per contact was a race condition — each call
-      //    overwrote the previous SMS draft; only the last recipient appeared.)
-      await _smsService.sendBulkEmergencySms(
-        contacts: contacts,
-        latitude: position.latitude,
-        longitude: position.longitude,
-        userName: userName,
-      );
-
-      // 4. Send WhatsApp ONLY to the ⭐ Favorite contact
-      if (!_isOfflineMode && !_cancelled) {
-        final favorite =
-            contacts.where((c) => c.isFavorite).firstOrNull;
-        if (favorite != null) {
-          await _smsService.sendWhatsAppAlert(
-            contact: favorite,
-            latitude: position.latitude,
-            longitude: position.longitude,
-            userName: userName,
+    final result = await _coordinator.executeSosDispatch(
+      userId: userId,
+      userName: userName,
+      contacts: contacts,
+      emergencyPhoneNumber: emergencyPhoneNumber,
+      onStageChanged: (stage) {
+        if (!_cancelled) _setSosState(stage);
+      },
+      isCancelled: () => _cancelled,
+      onAudioRecorded: (path) => _lastRecordedAudioPath = path,
+      onLocationAcquired: (fix) {
+        if (fix.hasCoordinates) {
+          _lastPosition = Position(
+            latitude: fix.latitude!,
+            longitude: fix.longitude!,
+            timestamp: fix.timestamp ?? DateTime.now(),
+            accuracy: fix.accuracyMeters ?? 0.0,
+            altitude: 0.0,
+            altitudeAccuracy: 0.0,
+            heading: 0.0,
+            headingAccuracy: 0.0,
+            speed: 0.0,
+            speedAccuracy: 0.0,
           );
-        } else {
-          // No favorite — WhatsApp skipped; inform the user non-intrusively
-          debugPrint(
-              '⚠️ AlertProvider: No favorite contact set — WhatsApp SOS skipped.');
         }
-      }
+      },
+    );
 
-      // 4. Update online status if alertId was created
-      if (alertId != null) {
-        try {
-          await _firestoreService.updateAlertStatus(alertId, AlertStatus.success);
-        } catch (_) {}
-      }
+    _activeDispatchResult = result;
+    _isOfflineMode =
+        result.cloudSyncStatus.state == CloudSyncState.queuedOffline ||
+            result.cloudSyncStatus.state == CloudSyncState.skippedPrivacy;
 
-      if (!_cancelled) _setSosState(SosState.success);
-    } catch (e) {
-      if (!_cancelled) {
-        if (alertId != null) {
-          try {
-            await _firestoreService.updateAlertStatus(
-                alertId, AlertStatus.failed);
-          } catch (_) {}
-        }
-        _error = e.toString();
+    if (!_cancelled) {
+      if (result.overallStatus == SosOverallStatus.success) {
+        _setSosState(SosState.success);
+      } else if (result.overallStatus == SosOverallStatus.partialSuccess) {
+        _setSosState(SosState.partialSuccess);
+      } else {
+        _error = 'Emergency alert dispatch failed on all channels';
         _setSosState(SosState.failed);
       }
     }
@@ -234,7 +213,6 @@ class AlertProvider extends ChangeNotifier {
   // ── Load Alert History & Auto-Sync Offline Alerts ────────────
 
   void loadAlerts(String userId) {
-    // Attempt to sync any pending offline alerts in the background and refresh
     OfflineQueueService.syncPendingAlerts(_firestoreService).then((syncedCount) {
       if (syncedCount > 0) {
         notifyListeners();
@@ -254,11 +232,55 @@ class AlertProvider extends ChangeNotifier {
     );
   }
 
+  /// Delete a single alert from Firestore, local list, and wipe its audio recording
+  Future<bool> deleteAlert(String alertId, {String? audioPath}) async {
+    try {
+      if (audioPath != null && audioPath.isNotEmpty) {
+        await AudioRecorderService.deleteAudioFile(audioPath);
+      }
+      if (alertId.isNotEmpty) {
+        await _firestoreService.deleteAlert(alertId);
+      }
+      _alerts.removeWhere((a) => a.alertId == alertId);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('⚠️ AlertProvider: Error deleting alert: $e');
+      _error = 'Failed to delete alert: $e';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Wipe all alert history for the user from Firestore and local storage
+  Future<bool> clearAllAlerts(String userId) async {
+    try {
+      // 1. Delete associated local audio files
+      for (final a in _alerts) {
+        if (a.hasAudio) {
+          await AudioRecorderService.deleteAudioFile(a.audioPath);
+        }
+      }
+      // 2. Wipe from Firestore
+      await _firestoreService.clearUserAlertHistory(userId);
+      // 3. Clear local list
+      _alerts.clear();
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('⚠️ AlertProvider: Error clearing alerts: $e');
+      _error = 'Failed to clear alert history: $e';
+      notifyListeners();
+      return false;
+    }
+  }
+
   // ── Helpers ───────────────────────────────────────
 
   void resetSosState() {
     _cancelled = false;
     _isOfflineMode = false;
+    _activeDispatchResult = null;
     _setSosState(SosState.idle);
     _error = null;
   }
@@ -266,7 +288,8 @@ class AlertProvider extends ChangeNotifier {
   void cancelSOS() {
     _cancelled = true;
     _isOfflineMode = false;
-    _audioRecorderService.stopRecording();
+    _activeDispatchResult = null;
+    _coordinator.cancelRecording();
     _sosState = SosState.idle;
     _error = null;
     notifyListeners();
@@ -286,13 +309,14 @@ class AlertProvider extends ChangeNotifier {
     _lastPosition = null;
     _cancelled = false;
     _isOfflineMode = false;
-    _audioRecorderService.stopRecording();
+    _activeDispatchResult = null;
+    _coordinator.cancelRecording();
     notifyListeners();
   }
 
   @override
   void dispose() {
-    _audioRecorderService.dispose();
+    _coordinator.dispose();
     _alertsSub?.cancel();
     super.dispose();
   }

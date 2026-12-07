@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/contact_model.dart';
 import '../services/firestore_service.dart';
 import '../services/widget_service.dart';
+import '../utils/phone_number_validator.dart';
 
 /// Manages emergency contacts with Firestore sync and offline caching
 class ContactProvider extends ChangeNotifier {
@@ -29,6 +30,8 @@ class ContactProvider extends ChangeNotifier {
       _searchQuery.isEmpty ? _contacts : _filteredContacts;
   List<ContactModel> get favoriteContacts =>
       _contacts.where((c) => c.isFavorite).toList();
+  ContactModel? get primaryContact =>
+      _contacts.where((c) => c.isFavorite).firstOrNull;
   bool get isLoading => _isLoading;
   String? get error => _error;
   int get count => _contacts.length;
@@ -45,10 +48,14 @@ class ContactProvider extends ChangeNotifier {
     _contactsSub = _firestoreService.streamContacts(userId).listen(
       (contacts) {
         _contacts = contacts;
+        _sortContacts();
         _isLoading = false;
         _applySearch();
         _cacheContacts(); // Offline cache
-        WidgetService().updateWidgetData(contactCount: contacts.length);
+        WidgetService().updateWidgetData(
+          contactCount: contacts.length,
+          contactPhones: contacts.map((c) => c.phone).toList(),
+        );
         notifyListeners();
       },
       onError: (e) {
@@ -63,8 +70,16 @@ class ContactProvider extends ChangeNotifier {
   // ── Add Contact ───────────────────────────────────
 
   Future<bool> addContact(ContactModel contact) async {
+    if (!PhoneNumberValidator.isValid(contact.phone)) {
+      _error = 'Invalid emergency phone number: ${contact.phone}';
+      notifyListeners();
+      return false;
+    }
+
     try {
-      await _firestoreService.addContact(contact);
+      final normalizedPhone = PhoneNumberValidator.normalizeToE164(contact.phone);
+      final validatedContact = contact.copyWith(phone: normalizedPhone);
+      await _firestoreService.addContact(validatedContact);
       return true;
     } catch (e) {
       _error = e.toString();
@@ -76,8 +91,16 @@ class ContactProvider extends ChangeNotifier {
   // ── Update Contact ────────────────────────────────
 
   Future<bool> updateContact(ContactModel contact) async {
+    if (!PhoneNumberValidator.isValid(contact.phone)) {
+      _error = 'Invalid emergency phone number: ${contact.phone}';
+      notifyListeners();
+      return false;
+    }
+
     try {
-      await _firestoreService.updateContact(contact);
+      final normalizedPhone = PhoneNumberValidator.normalizeToE164(contact.phone);
+      final validatedContact = contact.copyWith(phone: normalizedPhone);
+      await _firestoreService.updateContact(validatedContact);
       return true;
     } catch (e) {
       _error = e.toString();
@@ -120,6 +143,21 @@ class ContactProvider extends ChangeNotifier {
       if (futures.isNotEmpty) await Future.wait(futures);
       await updateContact(contact.copyWith(isFavorite: true));
     }
+  }
+
+  /// Explicitly designate [contact] as the Primary Responder
+  Future<void> setPrimaryContact(ContactModel contact) async {
+    if (contact.isFavorite) return;
+    await toggleFavorite(contact);
+  }
+
+  /// Sort contacts so the Primary Responder is always at the top, followed by alphabetical order
+  void _sortContacts() {
+    _contacts.sort((a, b) {
+      if (a.isFavorite && !b.isFavorite) return -1;
+      if (!a.isFavorite && b.isFavorite) return 1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
   }
 
   // ── Search ────────────────────────────────────────
@@ -175,6 +213,7 @@ class ContactProvider extends ChangeNotifier {
         final id = map['contactId'] as String? ?? '';
         return ContactModel.fromMap(map, id);
       }).toList();
+      _sortContacts();
       notifyListeners();
     } catch (_) {}
   }

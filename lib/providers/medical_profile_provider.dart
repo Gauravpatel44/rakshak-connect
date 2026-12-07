@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/medical_profile_model.dart';
 import '../services/firestore_service.dart';
+import '../services/medical_id_notification_service.dart';
+import '../services/privacy_service.dart';
 
 /// Provider to manage In Case of Emergency (ICE) Medical Profile with offline caching
 class MedicalProfileProvider extends ChangeNotifier {
@@ -53,6 +55,9 @@ class MedicalProfileProvider extends ChangeNotifier {
       _profile ??= MedicalProfileModel.empty(userId);
     } finally {
       _isLoading = false;
+      if (_profile != null) {
+        _syncLockScreenNotification(_profile!);
+      }
       notifyListeners();
     }
   }
@@ -69,6 +74,7 @@ class MedicalProfileProvider extends ChangeNotifier {
           '${_cacheKey}_${updated.userId}', updated.toJson());
 
       _profile = updated;
+      _syncLockScreenNotification(updated);
 
       // 2. Save to Firestore (uses Firestore Timestamp)
       try {
@@ -88,5 +94,19 @@ class MedicalProfileProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  Future<void> _syncLockScreenNotification(MedicalProfileModel profile) async {
+    try {
+      final privacyService = PrivacyService();
+      final isPublic = await privacyService.getIsMedicalIdPublic();
+      if (profile.isLockScreenVisible && isPublic && profile.bloodGroup != 'Unknown' && profile.bloodGroup.isNotEmpty) {
+        await MedicalIdNotificationService.showMedicalIdNotification(
+          bloodGroup: profile.bloodGroup,
+        );
+      } else {
+        await MedicalIdNotificationService.dismissMedicalIdNotification();
+      }
+    } catch (_) {}
   }
 }

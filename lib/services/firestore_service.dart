@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import '../models/alert_model.dart';
 import '../models/contact_model.dart';
 import '../models/medical_profile_model.dart';
@@ -6,7 +7,10 @@ import '../models/user_model.dart';
 
 /// Handles all Firestore CRUD operations for Rakshak Connect
 class FirestoreService {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final FirebaseFirestore _db;
+
+  FirestoreService({FirebaseFirestore? db})
+      : _db = db ?? FirebaseFirestore.instance;
 
   // ── Collections ───────────────────────────────────
   CollectionReference get _users => _db.collection('users');
@@ -167,6 +171,36 @@ class FirestoreService {
           .toList();
     } catch (_) {
       return [];
+    }
+  }
+
+  /// Delete an individual emergency alert record by ID
+  Future<void> deleteAlert(String alertId) async {
+    try {
+      await _alerts.doc(alertId).delete();
+      debugPrint('🗑️ FirestoreService: Deleted alert $alertId');
+    } catch (e) {
+      debugPrint('⚠️ FirestoreService: Error deleting alert $alertId: $e');
+      rethrow;
+    }
+  }
+
+  /// Delete all emergency alerts belonging to a specific user (Account Data Sovereignty)
+  Future<int> clearUserAlertHistory(String userId) async {
+    try {
+      final snap = await _alerts.where('userId', isEqualTo: userId).get();
+      if (snap.docs.isEmpty) return 0;
+
+      final batch = _db.batch();
+      for (final doc in snap.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+      debugPrint('🗑️ FirestoreService: Cleared ${snap.docs.length} alert(s) for user $userId');
+      return snap.docs.length;
+    } catch (e) {
+      debugPrint('⚠️ FirestoreService: Error clearing user alert history: $e');
+      rethrow;
     }
   }
 }

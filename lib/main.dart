@@ -25,13 +25,16 @@ import 'screens/location/live_location_screen.dart';
 import 'screens/profile/edit_profile_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'screens/settings/settings_screen.dart';
+import 'screens/settings/privacy_settings_screen.dart';
 import 'screens/sos/sos_alert_screen.dart';
 import 'providers/medical_profile_provider.dart';
+import 'providers/performance_provider.dart';
 import 'providers/locale_provider.dart';
 import 'localization/app_localizations.dart';
 import 'screens/language/language_select_screen.dart';
 import 'screens/medical_id/medical_id_screen.dart';
 import 'screens/medical_id/edit_medical_id_screen.dart';
+import 'screens/medical_id/emergency_medical_id_screen.dart';
 import 'screens/siren/siren_screen.dart';
 import 'screens/fake_call/fake_call_setup_screen.dart';
 import 'screens/fake_call/fake_incoming_call_screen.dart';
@@ -39,8 +42,10 @@ import 'screens/setup/firebase_setup_screen.dart';
 import 'screens/splash/splash_screen.dart';
 import 'screens/tips/emergency_tips_screen.dart';
 import 'services/notification_service.dart';
+import 'services/privacy_service.dart';
 import 'services/siren_notification_service.dart';
 import 'services/fake_call_notification_service.dart';
+import 'services/medical_id_notification_service.dart';
 import 'services/widget_service.dart';
 import 'package:mappls_gl/mappls_gl.dart' as mappls;
 
@@ -77,15 +82,23 @@ void main() async {
     debugPrint('⚠️  Firebase not configured: $e');
   }
 
-  // Local device services (Siren, Fake Call, Home Widget) run completely offline
-  // and must be initialized regardless of Firebase configuration.
+  // Local device services (Siren, Fake Call, Home Widget) run completely offline.
+  // Initialized in parallel to minimize first-frame latency on budget devices.
   try {
-    await SirenNotificationService.initialize();
-    await FakeCallNotificationService.initialize();
-    await WidgetService().initialize();
+    await Future.wait([
+      SirenNotificationService.initialize(),
+      FakeCallNotificationService.initialize(),
+      MedicalIdNotificationService.initialize(),
+      WidgetService().initialize(),
+    ]);
   } catch (e) {
     debugPrint('⚠️  Local services initialization error: $e');
   }
+
+  // Automatic Data Retention: purge expired audio and breadcrumb records in background
+  PrivacyService().purgeExpiredData().catchError((e) {
+    debugPrint('⚠️  Auto-retention purge error: $e');
+  });
 
   runApp(RakshakConnectApp(firebaseReady: firebaseReady));
 }
@@ -105,6 +118,7 @@ class RakshakConnectApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => PerformanceProvider()..initialize()),
         ChangeNotifierProvider(create: (_) => AppAuthProvider()),
         ChangeNotifierProvider(create: (_) => ContactProvider()),
         ChangeNotifierProvider(create: (_) => AlertProvider()),
@@ -162,14 +176,16 @@ class RakshakConnectApp extends StatelessWidget {
                 final args = ModalRoute.of(ctx)?.settings.arguments
                     as Map<String, dynamic>?;
                 return FakeIncomingCallScreen(
-                  callerName: args?['name'] ?? 'Mom ❤️',
+                  callerName: args?['name'] ?? 'Mom',
                   callerNumber: args?['phone'] ?? '+91 98765 43210',
                   initialAnswered: args?['answered'] == true,
                 );
               },
               AppRoutes.medicalId: (_) => const MedicalIdScreen(),
               AppRoutes.editMedicalId: (_) => const EditMedicalIdScreen(),
+              AppRoutes.emergencyMedicalId: (_) => const EmergencyMedicalIdScreen(),
               AppRoutes.language: (_) => const LanguageSelectScreen(),
+              AppRoutes.privacySettings: (_) => const PrivacySettingsScreen(),
             },
           );
         },

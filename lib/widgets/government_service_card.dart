@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_colors.dart';
 import '../models/government_service_model.dart';
+import '../providers/performance_provider.dart';
+import '../services/direct_call_service.dart';
 
 /// Card displaying a government emergency service with a call button
 class GovernmentServiceCard extends StatelessWidget {
@@ -10,29 +12,24 @@ class GovernmentServiceCard extends StatelessWidget {
   const GovernmentServiceCard({super.key, required this.service});
 
   Future<void> _dial() async {
-    final uri = Uri.parse(service.telUrl);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    }
+    await DirectCallService.makeCall(service.phoneNumber);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
+    final elevation = context.select<PerformanceProvider?, double>(
+      (p) => p?.cardElevation ?? 2.0,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: PhysicalModel(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.shadow,
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
+        elevation: elevation,
+        shadowColor: AppColors.shadow,
+        child: Material(
+          color: Colors.transparent,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: _dial,
@@ -127,6 +124,7 @@ class GovernmentServiceCard extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }

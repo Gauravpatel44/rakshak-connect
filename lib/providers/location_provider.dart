@@ -136,10 +136,15 @@ class LocationProvider extends ChangeNotifier {
 
   // ── Real-Time Live Breadcrumb Tracking ────────────
 
-  void startLiveTracking({required String userId, String? alertId}) {
+  void startLiveTracking({
+    required String userId,
+    String? alertId,
+    TrackingProfile profile = TrackingProfile.normal,
+  }) {
     _trackingService.startTracking(
       userId: userId,
       alertId: alertId,
+      profile: profile,
       onNewPoint: (newPoint, totalDistance) {
         _currentPosition = Position(
           latitude: newPoint.latitude,

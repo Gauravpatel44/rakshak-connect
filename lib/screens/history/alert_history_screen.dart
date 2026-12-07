@@ -185,6 +185,45 @@ class AlertHistoryScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _confirmClearAll(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear All Alert History?'),
+        content: const Text(
+          'This will permanently delete all emergency alert records and ambient audio evidence for this account from both local storage and cloud database. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Clear Everything'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      final user = context.read<AppAuthProvider>().user;
+      if (user != null) {
+        final success =
+            await context.read<AlertProvider>().clearAllAlerts(user.uid);
+        if (context.mounted && success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('All alert history and evidence cleared'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final alertProvider = context.watch<AlertProvider>();
@@ -228,6 +267,29 @@ class AlertHistoryScreen extends StatelessWidget {
                 ),
             ],
           ),
+          if (allAlerts.isNotEmpty)
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert_rounded),
+              onSelected: (val) {
+                if (val == 'clear_all') {
+                  _confirmClearAll(context);
+                }
+              },
+              itemBuilder: (ctx) => [
+                const PopupMenuItem(
+                  value: 'clear_all',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_sweep_rounded,
+                          color: AppColors.error, size: 20),
+                      SizedBox(width: 8),
+                      Text('Clear All History',
+                          style: TextStyle(color: AppColors.error)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
       body: Column(

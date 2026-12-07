@@ -78,7 +78,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Set as Favorite',
+                  'Set as Primary Responder',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ),
@@ -91,21 +91,22 @@ class _ContactsScreenState extends State<ContactsScreen> {
               RichText(
                 text: TextSpan(
                   style: TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
+                    fontSize: 13.5,
+                    height: 1.45,
                     color: Theme.of(dialogCtx).colorScheme.onSurface,
                   ),
                   children: [
-                    const TextSpan(
-                      text: 'WhatsApp SOS alerts will only be sent to ',
-                    ),
                     TextSpan(
                       text: contact.name,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const TextSpan(
                       text:
-                          ' during an emergency.\n\nSMS emergency alerts will continue to be sent to all your emergency contacts.',
+                          ' will become your Primary Responder during an emergency SOS:\n\n'
+                          '• Direct Emergency Phone Call\n'
+                          '• WhatsApp SOS Alert with GPS\n'
+                          '• Direct Emergency SMS\n\n'
+                          'All other contacts will receive Emergency SMS alerts.',
                     ),
                   ],
                 ),
@@ -328,12 +329,20 @@ class _ContactsScreenState extends State<ContactsScreen> {
               backgroundColor: Theme.of(context).cardColor,
               onRefresh: handleRefresh,
               child: contacts.isEmpty
-                  ? _EmptyContacts(
-                      onAdd: () => Navigator.of(context).pushNamed(
-                        AppRoutes.addEditContact,
-                        arguments: {'userId': auth.user?.uid ?? ''},
-                      ),
-                    )
+                  ? (_searchController.text.isNotEmpty
+                      ? _SearchEmptyState(
+                          query: _searchController.text,
+                          onClear: () {
+                            _searchController.clear();
+                            contactProvider.search('');
+                          },
+                        )
+                      : _EmptyContacts(
+                          onAdd: () => Navigator.of(context).pushNamed(
+                            AppRoutes.addEditContact,
+                            arguments: {'userId': auth.user?.uid ?? ''},
+                          ),
+                        ))
                   : ListView.builder(
                       physics: const AlwaysScrollableScrollPhysics(
                         parent: BouncingScrollPhysics(),
@@ -374,6 +383,85 @@ class _ContactsScreenState extends State<ContactsScreen> {
   }
 }
 
+/// Search empty state widget when search produces no matching contacts
+class _SearchEmptyState extends StatelessWidget {
+  final String query;
+  final VoidCallback onClear;
+
+  const _SearchEmptyState({
+    required this.query,
+    required this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withAlpha(25),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.search_off_rounded,
+                      color: AppColors.primary,
+                      size: 36,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'No contacts found',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'No emergency contacts matching "$query"',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  OutlinedButton.icon(
+                    onPressed: onClear,
+                    icon: const Icon(Icons.clear_rounded, size: 18),
+                    label: const Text('Clear Search'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      side: const BorderSide(color: AppColors.primary),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Empty state widget when no contacts exist (scrollable for Pull-to-Refresh)
 class _EmptyContacts extends StatelessWidget {
   final VoidCallback onAdd;
@@ -395,8 +483,8 @@ class _EmptyContacts extends StatelessWidget {
                 Container(
                   width: 80,
                   height: 80,
-                  decoration: const BoxDecoration(
-                    color: AppColors.primaryContainer,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withAlpha(25),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(

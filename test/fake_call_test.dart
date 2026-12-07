@@ -46,7 +46,7 @@ void main() {
       await tester.pumpWidget(
         const MaterialApp(
           home: FakeIncomingCallScreen(
-            callerName: 'Mom ❤️',
+            callerName: 'Mom',
             callerNumber: '+91 98765 43210',
             initialAnswered: true,
           ),
@@ -58,7 +58,7 @@ void main() {
       expect(find.text('Accept'), findsNothing);
 
       // Active call elements should appear
-      expect(find.text('Mom ❤️'), findsOneWidget);
+      expect(find.text('Mom'), findsOneWidget);
       expect(find.text('Mute'), findsOneWidget);
       expect(find.text('Keypad'), findsOneWidget);
       expect(find.text('Speaker'), findsOneWidget);

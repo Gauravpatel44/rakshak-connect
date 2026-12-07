@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_colors.dart';
+import '../providers/performance_provider.dart';
 
 /// High-performance animated SOS button.
 /// Uses a single AnimationController with 3 tweens for pulse + ripple rings.
@@ -83,10 +86,20 @@ class _SosButtonState extends State<SosButton>
 
   @override
   Widget build(BuildContext context) {
+    // Adapt ripple rings to device performance profile (1 on low, 2 on balanced, 3 on high)
+    final ringCount = context.select<PerformanceProvider?, int>(
+      (p) => p?.sosRippleCount ?? 2,
+    );
+
     // RepaintBoundary prevents the animated SOS from causing parent repaints
     return RepaintBoundary(
       child: GestureDetector(
-        onTap: widget.isSending ? null : widget.onTap,
+        onTap: widget.isSending
+            ? null
+            : () {
+                HapticFeedback.heavyImpact();
+                widget.onTap();
+              },
         child: SizedBox(
           width: 220,
           height: 220,
@@ -96,13 +109,8 @@ class _SosButtonState extends State<SosButton>
               return Stack(
                 alignment: Alignment.center,
                 children: [
-                  // ── Ripple Rings ──────────────────────────────
-                  // Opacity widgets are replaced with Color.withAlpha() baked
-                  // directly into each Container's fill — identical visual
-                  // result, but eliminates 3 expensive offscreen compositing
-                  // layers that Opacity requires the raster thread to allocate
-                  // on every animation frame.
-                  for (int i = 0; i < 3; i++)
+                  // ── Adaptive Ripple Rings ──────────────────────
+                  for (int i = 0; i < ringCount; i++)
                     Transform.scale(
                       scale: _ringScale[i].value,
                       child: Container(
